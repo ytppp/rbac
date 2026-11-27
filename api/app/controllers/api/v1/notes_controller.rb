@@ -16,10 +16,11 @@ module Api
         # includes 预加载作者与标签，避免序列化时逐条查库
         scope = Note
           .published
+          .in_enabled_channels
           .in_channel(params[:channel])
           .with_tag(params[:tag])
           .search(params[:keyword])
-          .sorted
+          .feed_order
           .includes(:user, :tags)
         paginated = paginate(scope)
         note_ids = paginated.map(&:id)
@@ -38,7 +39,11 @@ module Api
 
         render json: {
           items: NoteSerializer.render_collection(paginated, liked_ids: liked_ids, favorited_ids: favorited_ids),
-          channels: Note.channel_list,
+          # 频道带图标，前端直接渲染；「推荐」为虚拟频道
+          channels: [
+            { id: nil, name: Note::ALL_CHANNEL, icon: "✨" },
+            *Channel.enabled_channels.sorted.map { |channel| { id: channel.id, name: channel.name, icon: channel.icon } }
+          ],
           meta: pagination_meta(paginated)
         }
       end
@@ -89,8 +94,8 @@ module Api
       private
 
       def set_note
-        # app 端只能访问已发布内容
-        @note = Note.published.find(params[:id])
+        # app 端只能访问已发布且频道未下线的内容
+        @note = Note.published.in_enabled_channels.find(params[:id])
       end
 
       # 未登录的公开请求可以被浏览器 / CDN / 代理缓存 60 秒；

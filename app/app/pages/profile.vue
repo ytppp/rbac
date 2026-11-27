@@ -136,8 +136,11 @@ onMounted(() => load(true))
 
 .profile-email {
   margin: 4px 0 0;
+  overflow: hidden;
   color: var(--c-ink-3);
   font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .profile-tabs {

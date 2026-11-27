@@ -3,15 +3,18 @@
 class NotificationJob < ApplicationJob
   queue_as :default
 
-  def perform(attrs)
-    return if attrs.nil? || attrs["user_id"].blank?
+  def perform(attrs = {})
+    return if attrs.blank?
+
+    attrs = attrs.to_h.with_indifferent_access
+    return if attrs[:user_id].blank?
 
     Notification.push(
-      user_id:      attrs["user_id"],
-      actor_id:     attrs["actor_id"],
-      action:       attrs["action"],
-      note_id:      attrs["note_id"],
-      comment_id:   attrs["comment_id"],
+      user_id:    attrs[:user_id],
+      actor_id:   attrs[:actor_id],
+      action:     attrs[:action],
+      note_id:    attrs[:note_id],
+      comment_id: attrs[:comment_id],
     )
   end
 end

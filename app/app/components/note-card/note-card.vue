@@ -1,6 +1,7 @@
 <template>
   <el-card
     class="note-card cursor-pointer"
+    :class="{ 'is-archived': archived }"
     shadow="never"
     :body-style="{ padding: '0' }"
     @click="goDetail"
@@ -9,6 +10,12 @@
       <el-image class="note-cover__img" :src="note.cover" :alt="note.title" fit="cover" />
       <span class="note-cover__shade" />
       <span class="note-cover__channel">{{ note.channel }}</span>
+      <div v-if="archived || note.pinned || note.recommended || note.featured" class="note-cover__flags">
+        <span v-if="archived" class="note-flag note-flag--archived">{{ $t('profile.archived') }}</span>
+        <span v-if="note.pinned" class="note-flag note-flag--pinned">置顶</span>
+        <span v-if="note.recommended" class="note-flag note-flag--recommended">推荐</span>
+        <span v-if="note.featured" class="note-flag note-flag--featured">精华</span>
+      </div>
     </div>
 
     <div class="px-16px pb-15px pt-13px">
@@ -28,7 +35,14 @@
           <span class="overflow-hidden text-12px text-ellipsis whitespace-nowrap text-ink-2">{{ note.author }}</span>
         </span>
 
-        <el-button link class="note-like" :class="{ 'is-liked': liked }" :loading="submitting" @click.stop="toggleLike">
+        <el-button
+          v-if="!archived"
+          link
+          class="note-like"
+          :class="{ 'is-liked': liked }"
+          :loading="submitting"
+          @click.stop="toggleLike"
+        >
           <icon :name="liked ? 'i-carbon:favorite-filled' : 'i-carbon:favorite'" />
           <span class="ml-3px">{{ likeText }}</span>
         </el-button>
@@ -39,6 +53,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
 import type { Note } from '~/composables/useNotes'
 import { useAuth } from '~/composables/useAuth'
 import { formatLikes } from '~/utils/format'
@@ -47,8 +62,11 @@ const props = defineProps<{ note: Note }>()
 
 const route = useRoute()
 const { isLoggedIn, authHeaders } = useAuth()
-const { locale } = useI18n()
+const { locale, t } = useI18n()
 const localePath = useLocalePath()
+
+// 已下架内容只在「我的发布」里出现：置灰 + 角标，点击不跳详情
+const archived = computed(() => props.note.status === 'archived')
 
 // 本地状态：从后端返回的数据初始化，点赞后本地即时更新，避免整页刷新
 const liked = ref(props.note.liked)
@@ -66,8 +84,13 @@ watch(
 
 const likeText = computed(() => formatLikes(likes.value, locale.value))
 
-/** 点击卡片进入详情页 */
+/** 点击卡片进入详情页；已下架内容只提示，不跳转 */
 function goDetail() {
+  if (archived.value) {
+    ElMessage.warning(t('profile.archivedTip'))
+    return
+  }
+
   navigateTo(localePath(`/explore/${props.note.id}`))
 }
 
@@ -169,6 +192,48 @@ async function toggleLike() {
   color: var(--c-ink-1);
   font-size: 11px;
   font-weight: 500;
+}
+
+/* 运营角标：右上角竖排，避免和频道标签重叠 */
+.note-cover__flags {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.note-flag {
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.6;
+  color: #fff;
+}
+
+.note-flag--pinned {
+  background: #d9534f;
+}
+
+.note-flag--recommended {
+  background: #e6a23c;
+}
+
+.note-flag--featured {
+  background: #0e7c86;
+}
+
+.note-flag--archived {
+  background: rgba(60, 68, 70, 0.85);
+}
+
+/* 已下架：封面去色压暗，明显区别于正常内容 */
+.note-card.is-archived .note-cover__img :deep(.el-image__inner) {
+  opacity: 0.72;
+  filter: grayscale(1);
 }
 
 .note-avatar {

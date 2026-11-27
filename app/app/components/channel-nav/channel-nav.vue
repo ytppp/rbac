@@ -7,10 +7,14 @@
     <el-menu
       mode="horizontal"
       class="channel-bar-menu"
+      :ellipsis="false"
       :default-active="channel"
       @select="handleSelect"
     >
-      <el-menu-item v-for="item in channels" :key="item" :index="item">{{ item }}</el-menu-item>
+      <el-menu-item v-for="item in channels" :key="item.name" :index="item.name">
+        <span v-if="item.icon" class="channel-nav__icon">{{ item.icon }}</span>
+        {{ item.name }}
+      </el-menu-item>
     </el-menu>
   </nav>
 
@@ -25,7 +29,10 @@
     </div>
     <card :border="true" shadow="never" class="channel-card" body-class="!p-2">
       <el-menu :default-active="channel" class="channel-menu" @select="handleSelect">
-        <el-menu-item v-for="item in channels" :key="item" :index="item">{{ item }}</el-menu-item>
+        <el-menu-item v-for="item in channels" :key="item.name" :index="item.name">
+          <span v-if="item.icon" class="channel-nav__icon">{{ item.icon }}</span>
+          {{ item.name }}
+        </el-menu-item>
       </el-menu>
     </card>
   </nav>
@@ -33,8 +40,9 @@
 
 <script setup lang="ts">
 import { useFeed } from '~/composables/useFeed'
+import type { Channel } from '~/composables/useNotes'
 
-defineProps<{ channels: string[] }>()
+defineProps<{ channels: Channel[] }>()
 
 // 顶栏可见状态：顶栏隐藏时频道栏贴到视口顶部，避免留下 66px 空白
 const headerShown = useState('header-shown', () => true)
@@ -67,21 +75,24 @@ function handleSelect(name: string) {
   --el-menu-hover-bg-color: transparent;
   --el-menu-active-color: var(--el-color-primary);
 }
-.channel-bar-menu :deep(.el-menu--horizontal) {
+/* el-menu 根节点自身带 el-menu--horizontal，不能用 :deep 后代选择器命中 */
+.channel-bar-menu.el-menu--horizontal {
   display: flex;
   align-items: center;
+  flex-wrap: nowrap;
   padding: 0 12px;
   height: 54px;
   width: 100%;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
   border-bottom: none;
 }
-.channel-bar-menu :deep(.el-menu--horizontal::-webkit-scrollbar) {
+.channel-bar-menu.el-menu--horizontal::-webkit-scrollbar {
   display: none;
 }
 .channel-bar-menu :deep(.el-menu-item) {
-  @apply flex-y-center text-13px;
+  @apply flex-y-center flex-none text-13px;
   height: 34px;
   line-height: 34px;
   margin: 0 4px;
@@ -139,5 +150,11 @@ function handleSelect(name: string) {
   margin-right: 8px;
   border-radius: 999px;
   background: var(--el-color-primary);
+}
+
+.channel-nav__icon {
+  margin-right: 6px;
+  font-size: 15px;
+  line-height: 1;
 }
 </style>

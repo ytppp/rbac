@@ -27,7 +27,10 @@ RSpec.describe "内容接口（app 模块）", type: :request do
   it "频道列表以虚拟频道「推荐」开头，其余按内容顺序" do
     get "/api/v1/notes"
 
-    expect(json_body["channels"]).to eq([Note::ALL_CHANNEL, "穿搭", "美食"])
+    channels = json_body["channels"]
+    expect(channels.first).to eq("id" => nil, "name" => Note::ALL_CHANNEL, "icon" => "✨")
+    expect(channels.map { |item| item["name"] }).to eq([Note::ALL_CHANNEL, "穿搭", "美食"])
+    expect(channels.drop(1).map { |item| item["id"] }).to all(be_present)
   end
 
   it "按频道过滤" do

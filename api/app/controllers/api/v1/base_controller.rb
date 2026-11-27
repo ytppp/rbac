@@ -28,8 +28,11 @@ module Api
         @current_user = User.find_by(id: payload[:user_id])
 
         raise AuthError, "账号不存在，请重新登录" if @current_user.nil?
-        # 已禁用的账号即使 token 未过期也不允许访问
-        raise AuthError, "账号已被禁用，请联系管理员" if @current_user.disabled?
+        # 已禁用的账号即使 token 未过期也不允许访问；临时封禁到期则自动解禁
+        if @current_user.disabled?
+          @current_user.lift_expired_ban!
+          raise AuthError, "账号已被禁用，请联系管理员" if @current_user.disabled?
+        end
       end
 
       def bearer_token
@@ -45,7 +48,10 @@ module Api
 
         payload = JsonWebToken.decode(bearer_token)
         @current_user = User.find_by(id: payload[:user_id])
-        @current_user = nil if @current_user&.disabled?
+        if @current_user&.disabled?
+          @current_user.lift_expired_ban!
+          @current_user = nil if @current_user.disabled?
+        end
       rescue AuthError
         @current_user = nil
       end
@@ -146,6 +152,22 @@ module Api
         return "系统" if review.reviewer.nil?
 
         review.reviewer.name
+      end
+
+      # ---------- 审计日志 ----------
+
+      # 记录后台写操作。before / after 传业务字段 Hash，落库为 { before:, after: }；
+      # 涉及密码的操作不要传密码字段，避免敏感信息落库。
+      def write_audit_log(action:, target_type:, target_id:, target_label:, before: nil, after: nil)
+        AdminAuditLog.create!(
+          user: current_user,
+          action: action.to_s,
+          target_type: target_type.to_s,
+          target_id: target_id,
+          target_label: target_label.to_s,
+          changeset: { "before" => before, "after" => after }.compact,
+          ip: request.remote_ip
+        )
       end
     end
   end

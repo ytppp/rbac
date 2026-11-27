@@ -3,9 +3,10 @@ class Note < ApplicationRecord
   # 虚拟频道「推荐」，并非真实 channel 值，仅作约定
   ALL_CHANNEL = "推荐".freeze
 
-  # 内容状态：草稿 / 待审 / 已发布 / 已下架 / 已驳回
+  # 内容状态：草稿 / 待审 / 已发布 / 已下架 / 已驳回 / 已排期
   # 已驳回：审核未通过，作者可编辑后重新提交
-  STATUSES = { draft: 0, pending: 1, published: 2, archived: 3, rejected: 4 }.freeze
+  # 已排期：审核已通过，等待 scheduled_at 到点自动发布；app 端仍然不可见
+  STATUSES = { draft: 0, pending: 1, published: 2, archived: 3, rejected: 4, scheduled: 5 }.freeze
   enum :status, STATUSES, validate: true
 
   validates :title, presence: true, length: { maximum: 100 }
@@ -17,6 +18,8 @@ class Note < ApplicationRecord
             format: { with: /\A#[0-9a-fA-F]{6}\z/, message: "必须是 #RRGGBB 格式" }
   validates :likes_count, numericality: { only_integer: true, greater_than_or_equal_to: 0 }
   validates :cover_ratio, numericality: { greater_than: 0 }
+  # 排期态必须有未来发布时间，避免出现「已排期但永远不会发布」的脏数据
+  validate :scheduled_at_must_be_future
 
   # likes_count 由 NoteLike 的 counter_cache 自动维护，无需手动处理
   has_many :note_likes, dependent: :destroy
@@ -32,10 +35,23 @@ class Note < ApplicationRecord
   # 作者：管理后台新建内容时挂到当前登录用户上；历史数据允许为空
   belongs_to :user, optional: true
 
+  # 频道关联：channel_id 决定频道状态（下线后内容不再出现在 app），
+  # channel 字符串保留为展示名，改名时由 Channel 反向同步。
+  belongs_to :channel_ref, class_name: "Channel", foreign_key: :channel_id, optional: true
+
+  # 只改 channel 字符串时自动解析 / 创建频道，兼容 seeds、factory 和历史脚本
+  before_validation :resolve_channel_ref
+
   scope :sorted, -> { order(sort: :asc, id: :asc) }
+
+  # app 首页排序：置顶 > 推荐 > 手动排序 > id
+  scope :feed_order, -> { order(pinned: :desc, recommended: :desc, sort: :asc, id: :asc) }
 
   # app 端只暴露已发布内容
   scope :published, -> { where(status: :published) }
+
+  # 只展示启用中的频道；频道下线后，其内容整批从 app 消失
+  scope :in_enabled_channels, -> { joins(:channel_ref).merge(Channel.enabled_channels) }
 
   scope :in_channel, ->(channel) {
     next all if channel.blank? || channel == ALL_CHANNEL
@@ -69,5 +85,28 @@ class Note < ApplicationRecord
   # 后台（admin）需要所有状态内容的频道，便于筛选
   def self.channel_list_all
     [ALL_CHANNEL] + sorted.pluck(:channel).uniq
+  end
+
+  private
+
+  def scheduled_at_must_be_future
+    return unless scheduled?
+
+    if scheduled_at.blank?
+      errors.add(:scheduled_at, "定时发布必须设置发布时间")
+    elsif scheduled_at <= Time.current
+      errors.add(:scheduled_at, "定时发布时间必须晚于当前时间")
+    end
+  end
+
+  def resolve_channel_ref
+    return if channel.blank?
+
+    self.channel_ref = Channel.find_or_create_by!(name: channel) do |record|
+      record.icon = ""
+      record.sort = 0
+      record.status = :enabled
+    end
+    self.channel = channel_ref.name
   end
 end

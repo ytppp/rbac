@@ -8,6 +8,12 @@ class UserSerializer
         name: user.name,
         status: user.enabled? ? 1 : 0,
         status_text: user.enabled? ? "启用" : "禁用",
+        # 封禁 / 禁言：前端据此展示原因、到期时间与解封入口
+        ban_reason: user.ban_reason,
+        banned_until: user.banned_until&.iso8601,
+        mute_reason: user.mute_reason,
+        muted_until: user.muted_until&.iso8601,
+        muted: user.muted?,
         # 头像地址，没上传时为 nil（前端回退到首字母）
         avatar_url: user.avatar_url,
         last_login_at: user.last_login_at&.iso8601,

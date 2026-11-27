@@ -51,6 +51,8 @@ Rails.application.routes.draw do
 
       # 内容标签：公开读取
       resources :tags, only: %i[index]
+      # 频道：公开展示启用中的频道
+      resources :channels, only: %i[index]
 
       # 举报与站内通知
       post  "notes/:id/reports", to: "reports#create"
@@ -66,6 +68,10 @@ Rails.application.routes.draw do
 
         # 内容管理：作者默认只看到自己的，超管/审核看全部（后端强校验）
         resources :notes, only: %i[index create update destroy] do
+          collection do
+            # 批量下架 / 删除 / 改频道
+            post :batch
+          end
           member do
             # 提交审核：draft / rejected → pending
             post :submit
@@ -73,11 +79,17 @@ Rails.application.routes.draw do
             post :withdraw
             # 审核历史（审核侧看全量，前端传 is_reviewer 决定脱敏）
             get  :reviews, to: 'notes#reviews'
+            # 推荐 / 置顶 / 加精
+            patch :flags
           end
         end
 
         # 审核队列与操作：独立模块，需要 content:review:* 权限
-        resources :reviews, only: %i[index] do
+        resources :reviews, only: %i[index show] do
+          collection do
+            post :batch
+            get :stats
+          end
           member do
             post :approve
             post :reject
@@ -86,10 +98,34 @@ Rails.application.routes.draw do
 
         # 标签维护：需要 content:tag:* 权限
         resources :tags, only: %i[index create update destroy]
+        # 频道管理：改名 / 排序 / 配图标 / 下线
+        resources :channels, only: %i[index create update] do
+          member do
+            patch :status
+          end
+        end
+        # 公告 / 站内信
+        resources :announcements, only: %i[index create] do
+          collection do
+            get :users
+          end
+        end
+        # 敏感词库
+        resources :sensitive_words, only: %i[index create update destroy]
         # 举报处理：需要 content:report:* 权限
         resources :reports, only: %i[index update]
-        # 内容详情页的多图上传：POST /api/v1/admin/note_images
-        resources :note_images, only: %i[create]
+        # 操作审计日志：只读查询，需要 system:audit:list 权限
+        resources :audit_logs, only: %i[index]
+        # 运营数据导出：用户 / 内容 / 举报 CSV
+        get "exports/users", to: "exports#users"
+        get "exports/notes", to: "exports#notes"
+        get "exports/reports", to: "exports#reports"
+        # 内容详情页的多图上传 / 素材库
+        resources :note_images, only: %i[index create]
+        # 批量删除素材：跳过被引用项
+        delete "note_images/batch", to: "note_images#batch"
+        # 删除素材：DELETE /api/v1/admin/note_images?id=... 或 ?url=...
+        delete "note_images", to: "note_images#destroy"
       end
 
       resource :profile, only: %i[show update], controller: "profiles" do
@@ -102,6 +138,24 @@ Rails.application.routes.draw do
         member do
           patch :status
           patch :password, action: :reset_password
+          # 用户详情：发布、评论、被举报、登录记录
+          get :profile
+          # 封禁 / 解封 / 禁言 / 解除禁言
+          patch :ban
+          patch :unban
+          patch :mute
+          patch :unmute
+        end
+      end
+
+      # 登录日志：需要 system:login_log:list 权限
+      resources :login_logs, only: %i[index] do
+        collection do
+          # 异常登录一键标记已处理
+          patch :handle_all
+        end
+        member do
+          patch :handle
         end
       end
 

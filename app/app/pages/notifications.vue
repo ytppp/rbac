@@ -19,9 +19,12 @@
           @click="openItem(item)"
         >
           <el-avatar :size="36" :src="item.actor?.avatar_url || undefined" class="notice-avatar">
-            {{ (item.actor?.name || '?').slice(0, 1) }}
+            {{ item.action === 'system' ? '📢' : (item.actor?.name || '?').slice(0, 1) }}
           </el-avatar>
-          <span class="notice-text">{{ textOf(item) }}</span>
+          <span class="notice-text">
+            <span class="notice-text__title">{{ textOf(item) }}</span>
+            <span v-if="item.action === 'system' && item.body" class="notice-text__body">{{ item.body }}</span>
+          </span>
           <span class="notice-time">{{ formatTime(item.created_at) }}</span>
         </button>
       </li>
@@ -43,7 +46,9 @@ import { useNotifications } from '~/composables/useNotifications'
 
 interface NoticeItem {
   id: number
-  action: 'comment' | 'like' | 'review'
+  action: 'comment' | 'like' | 'review' | 'report' | 'warn' | 'system'
+  title: string | null
+  body: string | null
   read: boolean
   created_at: string
   actor: { id: number, name: string, avatar_url: string | null } | null
@@ -93,6 +98,9 @@ async function load(reset = false) {
 }
 
 function textOf(item: NoticeItem) {
+  // 公告 / 站内信直接展示发送时填写的标题
+  if (item.action === 'system' && item.title) return item.title
+
   const name = item.actor?.name || t('notification.someone')
   const title = item.note?.title || ''
   return t(`notification.${item.action}`, { name, title })
@@ -110,7 +118,8 @@ async function openItem(item: NoticeItem) {
     await fetchUnread()
   }
 
-  if (item.note?.id) {
+  // 举报处理 / 警告类通知只做已读，不跳转（内容可能已下架或删除）
+  if (item.note?.id && ['comment', 'like', 'review'].includes(item.action)) {
     await navigateTo(localePath(`/explore/${item.note.id}`))
   }
 }
@@ -206,9 +215,27 @@ onMounted(() => load(true))
 }
 
 .notice-text {
+  display: flex;
   flex: 1;
   min-width: 0;
+  flex-direction: column;
+  gap: 2px;
   line-height: 1.6;
+}
+
+.notice-text__title {
+  font-weight: 500;
+}
+
+.notice-text__body {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--c-ink-2);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .notice-time {

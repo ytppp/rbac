@@ -5,6 +5,7 @@ module Api
       # POST /api/v1/notes/:id/reports
       def create
         note = Note.published.find(params[:id])
+        raise ForbiddenError, "不能举报自己的内容" if note.user_id == current_user.id
 
         save_report!(note: note)
       end
@@ -12,6 +13,7 @@ module Api
       # POST /api/v1/comments/:id/reports
       def create_comment
         comment = Comment.joins(:note).merge(Note.published).find(params[:id])
+        raise ForbiddenError, "不能举报自己的评论" if comment.user_id == current_user.id
 
         save_report!(note: comment.note, comment: comment)
       end

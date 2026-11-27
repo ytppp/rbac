@@ -25,15 +25,31 @@ module Api
           authorize!("content:tag:create")
 
           tag = Tag.create!(name: params[:name], sort: params[:sort].to_i)
+          write_audit_log(
+            action: "create",
+            target_type: "Tag",
+            target_id: tag.id,
+            target_label: tag.name,
+            after: tag_audit_snapshot(tag)
+          )
           render json: tag_json(tag), status: :created
         end
 
         def update
           authorize!("content:tag:update")
 
+          before = tag_audit_snapshot(@tag)
           @tag.update!(
             name: params[:name].presence || @tag.name,
             sort: params[:sort].nil? ? @tag.sort : params[:sort].to_i
+          )
+          write_audit_log(
+            action: "update",
+            target_type: "Tag",
+            target_id: @tag.id,
+            target_label: @tag.name,
+            before: before,
+            after: tag_audit_snapshot(@tag)
           )
           render json: tag_json(@tag)
         end
@@ -41,7 +57,15 @@ module Api
         def destroy
           authorize!("content:tag:delete")
 
+          before = tag_audit_snapshot(@tag)
           @tag.destroy!
+          write_audit_log(
+            action: "delete",
+            target_type: "Tag",
+            target_id: @tag.id,
+            target_label: before["name"],
+            before: before
+          )
           render json: { message: "删除成功" }
         end
 
@@ -49,6 +73,10 @@ module Api
 
         def set_tag
           @tag = Tag.find(params[:id])
+        end
+
+        def tag_audit_snapshot(tag)
+          { "name" => tag.name, "sort" => tag.sort }
         end
 
         def tag_json(tag)

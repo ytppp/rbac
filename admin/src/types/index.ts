@@ -26,6 +26,13 @@ export interface UserInfo {
   name: string
   status: number
   status_text: string
+  /** 封禁信息：banned_until 为空表示永久封禁 */
+  ban_reason?: string | null
+  banned_until?: string | null
+  /** 禁言信息：到期后自动失效 */
+  mute_reason?: string | null
+  muted_until?: string | null
+  muted?: boolean
   /** 头像地址，未上传时为 null */
   avatar_url: string | null
   last_login_at: string | null
@@ -128,7 +135,7 @@ export interface NoteSection {
 }
 
 /** 内容状态：草稿 / 待审 / 已发布 / 已下架 / 已驳回 */
-export type NoteStatus = 'draft' | 'pending' | 'published' | 'archived' | 'rejected'
+export type NoteStatus = 'draft' | 'pending' | 'published' | 'archived' | 'rejected' | 'scheduled'
 
 /** 管理后台看到的内容（字段用数据库列名，便于编辑弹窗原样回填） */
 export interface AdminNote {
@@ -140,8 +147,14 @@ export interface AdminNote {
   avatar_color: string
   likes_count: number
   channel: string
+  channel_id?: number | null
   sort: number
+  pinned: boolean
+  recommended: boolean
+  featured: boolean
   status: NoteStatus
+  /** 定时发布：已排期状态下的预计上线时间 */
+  scheduled_at?: string | null
   /** 标签名列表 */
   tags?: string[]
   content: string
@@ -164,6 +177,10 @@ export interface NotePayload {
   tags?: string[]
   /** 内容状态，不传时后端按角色给默认值 */
   status?: NoteStatus
+  /** 作者把已发布内容存为草稿：状态转为 draft，暂停线上展示 */
+  save_as_draft?: boolean
+  /** 定时发布时间：状态为 scheduled 时必填 */
+  scheduled_at?: string | null
 }
 
 /** 内容列表接口的返回：比通用 PageResult 多一个频道列表 */
@@ -182,7 +199,7 @@ export interface ProfileResult {
 /** 审核流水条目（时间线上的一条记录） */
 export interface ReviewRecord {
   id: number
-  action: 'submit' | 'approve' | 'reject' | 'withdraw' | 'auto_pending' | 'archive' | 'restore' | 'force_publish'
+  action: 'submit' | 'approve' | 'reject' | 'withdraw' | 'save_draft' | 'auto_pending' | 'archive' | 'restore' | 'force_publish' | 'schedule_publish' | 'unschedule'
   from_status: NoteStatus | null
   to_status: NoteStatus | null
   reason: string | null
@@ -200,17 +217,43 @@ export interface ReviewQueueItem {
   user_id: number
   channel: string
   status: NoteStatus
+  /** 已排期内容的预计上线时间 */
+  scheduled_at?: string | null
   created_at: string
   /** 进入当前状态的时间（最近一次流水的 created_at） */
   pending_since?: string
+  /** 待审已等待的小时数 */
+  waiting_hours?: number | null
+  /** 是否超过审核 SLA 阈值 */
+  overdue: boolean
   /** 最近一次流水的动作类型 */
   last_action?: ReviewRecord['action']
   /** 最近一次的驳回原因 */
   last_reason?: string
 }
 
+export interface ReviewQueueSummary {
+  /** 全局待审总数 */
+  pending: number
+  /** 全局超时待审数 */
+  overdue: number
+}
+
+export interface ReviewStats {
+  mine: {
+    today: number
+    total: number
+    approved: number
+    rejected: number
+  }
+  team: { id: number, name: string, processed: number }[]
+}
+
 export interface ReviewQueueListResult {
   items: ReviewQueueItem[]
   channels: string[]
+  summary: ReviewQueueSummary
+  /** 超时阈值（小时） */
+  sla_hours: number
   meta: PageMeta
 }

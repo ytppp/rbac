@@ -67,6 +67,62 @@ PERMISSION_TREE = [
           { name: "编辑权限", code: "system:permission:update", type: :button, sort: 3 },
           { name: "删除权限", code: "system:permission:delete", type: :button, sort: 4 }
         ]
+      },
+      {
+        # 公告 / 站内信：全员公告或指定用户消息
+        name: "公告/站内信",
+        code: "system:message",
+        type: :menu,
+        path: "/system/message",
+        component: "system/message/index",
+        icon: "Message",
+        sort: 4,
+        children: [
+          { name: "查询公告", code: "system:message:list", type: :button, sort: 1 },
+          { name: "发送消息", code: "system:message:send", type: :button, sort: 2 }
+        ]
+      },
+      {
+        # 敏感词库：命中后内容/评论自动替换
+        name: "敏感词",
+        code: "system:sensitive_word",
+        type: :menu,
+        path: "/system/sensitive-word",
+        component: "system/sensitive-word/index",
+        icon: "Filter",
+        sort: 5,
+        children: [
+          { name: "查询敏感词", code: "system:sensitive_word:list", type: :button, sort: 1 },
+          { name: "新增敏感词", code: "system:sensitive_word:create", type: :button, sort: 2 },
+          { name: "编辑敏感词", code: "system:sensitive_word:update", type: :button, sort: 3 },
+          { name: "删除敏感词", code: "system:sensitive_word:delete", type: :button, sort: 4 }
+        ]
+      },
+      {
+        # 操作审计日志：记录后台写操作，便于追溯
+        name: "操作日志",
+        code: "system:audit",
+        type: :menu,
+        path: "/system/audit",
+        component: "system/audit/index",
+        icon: "Tickets",
+        sort: 4,
+        children: [
+          { name: "查询日志", code: "system:audit:list", type: :button, sort: 1 }
+        ]
+      },
+      {
+        # 登录日志：成功 / 失败与异常登录标记
+        name: "登录日志",
+        code: "system:login_log",
+        type: :menu,
+        path: "/system/login-log",
+        component: "system/login-log/index",
+        icon: "Document",
+        sort: 6,
+        children: [
+          { name: "查询登录日志", code: "system:login_log:list", type: :button, sort: 1 }
+        ]
       }
     ]
   },
@@ -95,7 +151,24 @@ PERMISSION_TREE = [
           { name: "删除内容", code: "content:note:delete", type: :button, sort: 4 },
           # 作者提交/撤回自己的内容，不属审核动作
           { name: "提交审核", code: "content:note:submit", type: :button, sort: 5 },
-          { name: "撤回内容", code: "content:note:withdraw", type: :button, sort: 6 }
+          { name: "撤回内容", code: "content:note:withdraw", type: :button, sort: 6 },
+          # 运营标记：推荐 / 置顶 / 加精
+          { name: "运营标记", code: "content:note:feature", type: :button, sort: 7 }
+        ]
+      },
+      {
+        # 频道独立维护：改名 / 排序 / 配图标 / 下线
+        name: "频道管理",
+        code: "content:channel",
+        type: :menu,
+        path: "/content/channel",
+        component: "content/channel/index",
+        icon: "Grid",
+        sort: 4,
+        children: [
+          { name: "查询频道", code: "content:channel:list", type: :button, sort: 1 },
+          { name: "新增频道", code: "content:channel:create", type: :button, sort: 2 },
+          { name: "编辑频道", code: "content:channel:update", type: :button, sort: 3 }
         ]
       },
       {
@@ -142,6 +215,20 @@ PERMISSION_TREE = [
         children: [
           { name: "查询举报", code: "content:report:list", type: :button, sort: 1 },
           { name: "处理举报", code: "content:report:handle", type: :button, sort: 2 }
+        ]
+      },
+      {
+        # 素材库：管理详情页上传的图片，避免重复上传与无效文件堆积
+        name: "素材库",
+        code: "content:media",
+        type: :menu,
+        path: "/content/media",
+        component: "content/media/index",
+        icon: "PictureFilled",
+        sort: 4,
+        children: [
+          { name: "查询素材", code: "content:media:list", type: :button, sort: 1 },
+          { name: "删除素材", code: "content:media:delete", type: :button, sort: 2 }
         ]
       }
     ]
@@ -449,5 +536,24 @@ note_seeds.each_with_index do |seed, index|
   note.save!
 end
 
-# channel_list 首个是虚拟频道「推荐」，真实频道数需减 1
-puts "内容初始化完成：#{Note.count} 条内容 / #{Note.channel_list.size - 1} 个频道"
+# 频道图标与排序：频道由内容自动创建，这里补齐常用的展示配置
+channel_seeds = [
+  { name: "穿搭", icon: "👗", sort: 1 },
+  { name: "美食", icon: "🍜", sort: 2 },
+  { name: "彩妆", icon: "💄", sort: 3 },
+  { name: "旅行", icon: "🏕️", sort: 4 },
+  { name: "家居", icon: "🛋️", sort: 5 },
+  { name: "萌宠", icon: "🐱", sort: 6 },
+  { name: "好物", icon: "🛍️", sort: 7 },
+  { name: "健身", icon: "🏃", sort: 8 },
+  { name: "读书", icon: "📚", sort: 9 }
+]
+channel_seeds.each do |seed|
+  Channel.find_or_initialize_by(name: seed[:name]).update!(
+    icon: seed[:icon],
+    sort: seed[:sort],
+    status: :enabled
+  )
+end
+
+puts "内容初始化完成：#{Note.count} 条内容 / #{Channel.count} 个频道"

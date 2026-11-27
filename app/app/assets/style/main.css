@@ -108,3 +108,8 @@ html.dark body {
   color: #fff;
   box-shadow: 0 6px 14px rgba(14, 124, 134, 0.28);
 }
+
+/* 大图预览：始终按原比例完整展示，避免容器比例不一致时被拉伸 */
+.el-image-viewer__img {
+  object-fit: contain !important;
+}

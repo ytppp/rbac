@@ -8,7 +8,7 @@ module Api
       # GET /api/v1/notes/:note_id/comments
       # 返回顶层评论（分页）+ 每条的楼中楼回复
       def index
-        note = Note.published.find(params[:note_id])
+        note = Note.published.in_enabled_channels.find(params[:note_id])
         # 默认按热度（B 站默认），也支持按时间倒序
         roots_scope = note.comments.roots.includes(:user)
         roots_scope = if params[:sort] == "time"
@@ -48,11 +48,16 @@ module Api
         # 防刷评论：同一 IP 每分钟最多 20 条
         throttle!(key: "comments/create", limit: 20, period: 1.minute)
 
-        note = Note.published.find(params[:note_id])
+        # 禁言只限制评论，浏览 / 点赞 / 收藏不受影响
+        if current_user.muted?
+          return render_error(:forbidden, current_user.mute_message)
+        end
+
+        note = Note.published.in_enabled_channels.find(params[:note_id])
         payload = params.permit(:content, :parent_id)
         comment = note.comments.new(
           user: current_user,
-          content: payload[:content].to_s.strip,
+          content: SensitiveWordFilter.filter(payload[:content].to_s.strip),
           parent_id: payload[:parent_id].presence
         )
         comment.save!

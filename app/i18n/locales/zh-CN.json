@@ -40,6 +40,8 @@
     "comment": "{name} 评论了你的内容「{title}」",
     "like": "{name} 赞了你的内容「{title}」",
     "review": "你的内容「{title}」审核状态已更新",
+    "report": "你对「{title}」的举报已处理",
+    "warn": "内容「{title}」被举报，请注意内容规范",
     "markAllRead": "全部已读",
     "empty": "暂时没有通知"
   },
@@ -189,7 +191,9 @@
     "likes": "我的点赞",
     "emptyNotes": "还没有发布过内容",
     "emptyFavorites": "还没有收藏任何内容",
-    "emptyLikes": "还没有点赞过内容"
+    "emptyLikes": "还没有点赞过内容",
+    "archived": "已下架",
+    "archivedTip": "该内容已下架，暂不可查看"
   },
   "author": {
     "notesCount": "共 {count} 篇内容",

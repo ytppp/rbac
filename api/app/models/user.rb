@@ -36,6 +36,9 @@ class User < ApplicationRecord
   normalizes :email, with: ->(value) { value.to_s.strip.downcase }
   normalizes :name, with: ->(value) { value.to_s.strip }
 
+  # 昵称是内容署名的展示来源：改名后同步到历史内容，避免文章仍显示旧昵称
+  after_update :sync_notes_author_name, if: :saved_change_to_name?
+
   # --- scope ---
   scope :search, ->(keyword) {
     next all if keyword.blank?
@@ -46,6 +49,54 @@ class User < ApplicationRecord
   }
 
   # --- 业务方法 ---
+
+  # 封禁 = 禁用状态；banned_until 为空表示永久封禁
+  def banned?
+    disabled?
+  end
+
+  def ban_expired?
+    banned? && banned_until.present? && banned_until <= Time.current
+  end
+
+  # 禁言不影响登录，只限制评论
+  def muted?
+    muted_until.present? && muted_until > Time.current
+  end
+
+  def ban_message
+    return "账号已被禁用，请联系管理员" if banned_until.blank?
+
+    "账号已被封禁至 #{banned_until.strftime('%Y-%m-%d %H:%M')}" \
+      "#{ban_reason.present? ? "，原因：#{ban_reason}" : ''}"
+  end
+
+  def mute_message
+    "你已被禁言至 #{muted_until.strftime('%Y-%m-%d %H:%M')}" \
+      "#{mute_reason.present? ? "，原因：#{mute_reason}" : ''}"
+  end
+
+  # 封禁到期自动解禁；系统操作，审计日志的操作人为空
+  def lift_expired_ban!
+    return false unless ban_expired?
+
+    before = { "status" => status, "banned_until" => banned_until.iso8601, "ban_reason" => ban_reason }
+    transaction do
+      update!(status: :enabled, banned_until: nil, ban_reason: nil)
+      AdminAuditLog.create!(
+        user: nil,
+        action: "unban",
+        target_type: "User",
+        target_id: id,
+        target_label: email,
+        changeset: {
+          "before" => before,
+          "after" => { "status" => "enabled", "banned_until" => nil, "ban_reason" => nil }
+        }
+      )
+    end
+    true
+  end
 
   # 超管跳过权限校验
   def super_admin?
@@ -90,5 +141,12 @@ class User < ApplicationRecord
     @role_codes = nil
     @permission_codes = nil
     self
+  end
+
+  private
+
+  def sync_notes_author_name
+    # 只同步展示字段，不触碰 updated_at，避免历史内容被改名操作顶到列表前面
+    notes.update_all(author_name: name)
   end
 end

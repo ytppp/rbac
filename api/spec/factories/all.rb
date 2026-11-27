@@ -56,6 +56,13 @@ FactoryBot.define do
     status { :enabled }
   end
 
+  factory :channel do
+    sequence(:name) { |n| "测试频道#{n}" }
+    icon { "" }
+    sort { 0 }
+    status { :enabled }
+  end
+
   factory :note do
     sequence(:title) { |n| "内容标题#{n}" }
     cover_url { "https://example.com/cover.jpg" }

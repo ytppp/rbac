@@ -42,13 +42,31 @@ module Api
         permission = Permission.new(permission_params)
         permission.save!
 
+        write_audit_log(
+          action: "create",
+          target_type: "Permission",
+          target_id: permission.id,
+          target_label: permission.name,
+          after: permission_audit_snapshot(permission)
+        )
+
         render json: PermissionSerializer.render(permission), status: :created
       end
 
       def update
         authorize!("system:permission:update")
 
+        before = permission_audit_snapshot(@permission)
         @permission.update!(permission_params)
+        write_audit_log(
+          action: "update",
+          target_type: "Permission",
+          target_id: @permission.id,
+          target_label: @permission.name,
+          before: before,
+          after: permission_audit_snapshot(@permission.reload)
+        )
+
         render json: PermissionSerializer.render(@permission)
       end
 
@@ -58,7 +76,16 @@ module Api
         raise ForbiddenError, "请先删除该节点下的子节点" if @permission.children.exists?
         raise ForbiddenError, "该权限已分配给角色，请先在角色中解除关联" if @permission.role_permissions.exists?
 
+        before = permission_audit_snapshot(@permission)
         @permission.destroy!
+        write_audit_log(
+          action: "delete",
+          target_type: "Permission",
+          target_id: @permission.id,
+          target_label: before["name"],
+          before: before
+        )
+
         render json: { message: "删除成功" }
       end
 
@@ -70,6 +97,21 @@ module Api
 
       def permission_params
         params.permit(:name, :code, :type, :parent_id, :path, :component, :icon, :sort, :status)
+      end
+
+      # 审计快照：权限节点的全部业务字段
+      def permission_audit_snapshot(permission)
+        {
+          "name" => permission.name,
+          "code" => permission.code,
+          "type" => permission.type,
+          "parent_id" => permission.parent_id,
+          "path" => permission.path,
+          "component" => permission.component,
+          "icon" => permission.icon,
+          "sort" => permission.sort,
+          "status" => permission.status
+        }
       end
     end
   end

@@ -17,6 +17,12 @@ class NoteSerializer
         avatar_color: note.avatar_color,
         likes: note.likes_count,
         channel: note.channel,
+        # 运营标记：app 端展示置顶 / 推荐 / 精华角标
+        pinned: note.pinned,
+        recommended: note.recommended,
+        featured: note.featured,
+        # 内容状态：个人中心「我的发布」需要区分已发布 / 已下架
+        status: note.status,
         # 标签名列表，前端展示为可点击的 chips
         tags: note.tags.map(&:name),
         liked: liked,
@@ -48,8 +54,14 @@ class NoteSerializer
         avatar_color: note.avatar_color,
         likes_count: note.likes_count,
         channel: note.channel,
+        channel_id: note.channel_id,
         sort: note.sort,
+        pinned: note.pinned,
+        recommended: note.recommended,
+        featured: note.featured,
         status: note.status,
+        # 排期发布：已排期状态下前端展示预计上线时间
+        scheduled_at: note.scheduled_at&.iso8601,
         # 后台编辑时回显标签
         tags: note.tags.map(&:name),
         content: note.content.to_s,

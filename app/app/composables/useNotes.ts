@@ -15,12 +15,25 @@ export interface Note {
   avatar_color: string
   likes: number
   channel: string
+  /** 运营标记 */
+  pinned: boolean
+  recommended: boolean
+  featured: boolean
+  /** 内容状态：个人中心「我的发布」里已下架的内容会置灰展示 */
+  status?: 'draft' | 'pending' | 'published' | 'archived' | 'rejected'
   /** 标签名列表 */
   tags?: string[]
   /** 当前登录用户是否已点赞（未登录恒为 false） */
   liked: boolean
   /** 当前登录用户是否已收藏 */
   favorited?: boolean
+}
+
+/** 首页频道：id 为 null 时是虚拟频道「推荐」 */
+export interface Channel {
+  id: number | null
+  name: string
+  icon: string
 }
 
 /** 行程段上的点位（与高德坐标一致：经度 lng、纬度 lat） */
@@ -58,7 +71,7 @@ export interface PageMeta {
 
 export interface NoteListResult {
   items: Note[]
-  channels: string[]
+  channels: Channel[]
   meta: PageMeta
 }
 
@@ -84,7 +97,7 @@ export async function useNotesFeed(channel: Ref<string>, keyword: Ref<string>) {
   const { authHeaders } = useAuth()
 
   const notes = ref<Note[]>([])
-  const channels = ref<string[]>([])
+  const channels = ref<Channel[]>([])
   const meta = ref<PageMeta | null>(null)
   const pending = ref(false)
   const error = ref(false)

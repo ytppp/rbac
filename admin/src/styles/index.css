@@ -1,3 +1,40 @@
+/* ===== 与 App 端共用的旅行/海岸手账主题 ===== */
+
+/* Element Plus 主色：海岸青 */
+:root {
+  --el-color-primary: #0e7c86;
+  --el-color-primary-light-3: #4c9ba2;
+  --el-color-primary-light-5: #87bec3;
+  --el-color-primary-light-7: #b7d8db;
+  --el-color-primary-light-8: #cfe5e7;
+  --el-color-primary-light-9: #e8f4f4;
+  --el-color-primary-dark-2: #0b636b;
+}
+
+/* 项目语义色：和 app 端 main.css 完全一致 */
+:root {
+  --c-page: #f6f3ec;
+  --c-card: #fffdfa;
+  --c-line: #e7e0d3;
+  --c-ink-1: #20343a;
+  --c-ink-2: #5b6f74;
+  --c-ink-3: #8e9da0;
+  --c-surface: #f1ece2;
+  --c-surface-focus: #e9e2d5;
+  --c-accent: #f2795a;
+  --c-accent-soft: #fdece5;
+  --c-shadow: rgba(28, 68, 72, 0.1);
+  --c-header-bg: rgba(255, 253, 250, 0.86);
+  --c-glass: rgba(255, 255, 255, 0.78);
+  --c-brand-gradient: linear-gradient(135deg, #0e7c86 0%, #3fa7a5 55%, #7ec8d4 100%);
+  /* 侧边栏专用：比主色深一档的海岸青 */
+  --c-side-bg: #1b3a3d;
+  --c-side-logo: #152f31;
+  --c-side-text: #a8c0c4;
+  --c-side-text-active: #ffffff;
+}
+
+/* 全局 reset */
 * {
   box-sizing: border-box;
 }
@@ -10,38 +47,389 @@ body,
   padding: 0;
 }
 
+html {
+  color: var(--c-ink-1);
+}
+
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', Arial, sans-serif;
   font-size: 14px;
-  color: #303133;
-  background-color: #f0f2f5;
+  color: var(--c-ink-1);
+  background-color: var(--c-page);
+  /* 和 app 端同款的双径向渐变：左上日落珊瑚 + 右上海岸青 */
+  background-image:
+    radial-gradient(1000px 520px at 92% -8%, rgba(126, 200, 212, 0.22), transparent 62%),
+    radial-gradient(820px 460px at -6% 6%, rgba(242, 121, 90, 0.1), transparent 58%);
+  background-attachment: fixed;
 }
 
+/* ===== 通用布局类 ===== */
+
 .page-container {
-  padding: 16px;
+  padding: 20px;
+  max-width: 1600px;
+  margin: 0 auto;
 }
 
 .page-card {
-  background: #fff;
-  border-radius: 6px;
-  padding: 16px;
+  background: var(--c-card);
+  border-radius: 14px;
+  border: 1px solid var(--c-line);
+  box-shadow: 0 2px 6px var(--c-shadow);
+  padding: 20px;
 }
+
+/* ===== 工具栏：筛选区 + 操作区，中间 spacer 分隔 ===== */
 
 .table-toolbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   margin-bottom: 16px;
+  padding: 14px 16px;
+  background: var(--c-surface);
+  border-radius: 12px;
+  border: 1px solid var(--c-line);
 }
 
 .table-toolbar .spacer {
   flex: 1;
 }
 
+/* ===== 分页 ===== */
+
 .pagination-wrapper {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--c-line);
+}
+
+/* ===== Element Plus 组件主题覆盖 ===== */
+
+/* Card：默认白底改暖白 */
+.el-card {
+  background: var(--c-card) !important;
+  border: 1px solid var(--c-line) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 2px 6px var(--c-shadow) !important;
+}
+
+.el-card__header {
+  border-bottom-color: var(--c-line) !important;
+  padding: 14px 20px !important;
+  font-weight: 600 !important;
+  color: var(--c-ink-1) !important;
+}
+
+.el-card__body {
+  padding: 20px !important;
+}
+
+/* Input / Select：圆角 + 暖白底 */
+.el-input__wrapper,
+.el-select__wrapper {
+  border-radius: 10px !important;
+  background: var(--c-card) !important;
+  box-shadow: 0 0 0 1px var(--c-line) inset !important;
+  transition: box-shadow 0.2s ease !important;
+}
+
+.el-input__wrapper:hover,
+.el-select__wrapper:hover {
+  box-shadow: 0 0 0 1px var(--el-color-primary-light-5) inset !important;
+}
+
+.el-input__wrapper.is-focus,
+.el-select__wrapper.is-focused {
+  box-shadow:
+    0 0 0 1px var(--el-color-primary) inset,
+    0 0 0 3px var(--el-color-primary-light-9) !important;
+}
+
+/* Button：统一圆角 */
+.el-button {
+  border-radius: 10px !important;
+}
+
+.el-button--primary {
+  --el-button-bg-color: var(--el-color-primary);
+  --el-button-border-color: var(--el-color-primary);
+  --el-button-hover-bg-color: var(--el-color-primary-light-3);
+  --el-button-hover-border-color: var(--el-color-primary-light-3);
+  --el-button-active-bg-color: var(--el-color-primary-dark-2);
+  --el-button-active-border-color: var(--el-color-primary-dark-2);
+}
+
+/* Table：去掉硬 border + stripe 换成淡色斑马 */
+.el-table {
+  --el-table-border-color: var(--c-line) !important;
+  --el-table-header-bg-color: var(--c-surface) !important;
+  --el-table-row-hover-bg-color: var(--c-accent-soft) !important;
+  --el-table-bg-color: transparent !important;
+  --el-table-tr-bg-color: transparent !important;
+  --el-table-header-text-color: var(--c-ink-1) !important;
+  --el-table-text-color: var(--c-ink-1) !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+}
+
+.el-table::before {
+  display: none !important;
+}
+
+.el-table--border .el-table__inner-wrapper::before,
+.el-table__inner-wrapper::before {
+  display: none !important;
+}
+
+.el-table th.el-table__cell {
+  font-weight: 600 !important;
+  font-size: 13px !important;
+}
+
+.el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
+  background: rgba(241, 236, 226, 0.45) !important;
+}
+
+.el-table .el-table__cell {
+  border-bottom-color: var(--c-line) !important;
+}
+
+/* 固定列：横向滚动时必须有不透明背景，否则会透出底层单元格内容（表现为操作栏被文字覆盖） */
+.el-table .el-table__body-wrapper tr td.el-table-fixed-column--left,
+.el-table .el-table__body-wrapper tr td.el-table-fixed-column--right {
+  background: var(--c-surface) !important;
+}
+
+/* 斑马纹行的固定列同步条纹色，避免固定列出现一条白色竖带 */
+.el-table .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left,
+.el-table .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right {
+  background:
+    linear-gradient(rgba(241, 236, 226, 0.45), rgba(241, 236, 226, 0.45)),
+    var(--c-surface) !important;
+}
+
+/* 大图预览：始终按原比例完整展示，避免容器比例不一致时被拉伸 */
+.el-image-viewer__img {
+  object-fit: contain !important;
+}
+
+/* Tag：圆角大一点 */
+.el-tag {
+  border-radius: 8px !important;
+}
+
+/* Pagination：选中页用主色 */
+.el-pagination.is-background .el-pager li:not(.is-disabled).is-active {
+  background-color: var(--el-color-primary) !important;
+  color: #fff !important;
+  border-radius: 8px !important;
+}
+
+.el-pagination.is-background .el-pager li {
+  border-radius: 8px !important;
+}
+
+/* Dialog */
+.el-dialog {
+  border-radius: 16px !important;
+  overflow: hidden !important;
+}
+
+.el-dialog__header {
+  padding: 18px 24px 14px !important;
+  border-bottom: 1px solid var(--c-line);
+  margin-right: 0 !important;
+}
+
+.el-dialog__title {
+  font-weight: 600 !important;
+  font-size: 16px !important;
+}
+
+.el-dialog__body {
+  padding: 20px 24px !important;
+}
+
+.el-dialog__footer {
+  padding: 14px 24px 18px !important;
+  border-top: 1px solid var(--c-line);
+}
+
+/* Form Item */
+.el-form-item__label {
+  color: var(--c-ink-2) !important;
+  font-weight: 500 !important;
+}
+
+/* Select / Option 下拉菜单 */
+.el-select-dropdown {
+  border-radius: 10px !important;
+  border: 1px solid var(--c-line) !important;
+  box-shadow: 0 6px 24px var(--c-shadow) !important;
+}
+
+/* Tabs */
+.el-tabs__item.is-active {
+  color: var(--el-color-primary) !important;
+}
+
+.el-tabs__active-bar {
+  background-color: var(--el-color-primary) !important;
+}
+
+.el-tabs__item:hover {
+  color: var(--el-color-primary-light-3) !important;
+}
+
+/* Dropdown 菜单 */
+.el-dropdown-menu {
+  border-radius: 10px !important;
+  border: 1px solid var(--c-line) !important;
+  box-shadow: 0 6px 24px var(--c-shadow) !important;
+}
+
+.el-dropdown-menu__item {
+  border-radius: 6px !important;
+  margin: 2px 4px !important;
+  padding: 6px 12px !important;
+}
+
+.el-dropdown-menu__item:hover {
+  background: var(--c-primary-light-9, var(--el-color-primary-light-9)) !important;
+  color: var(--el-color-primary) !important;
+}
+
+/* Breadcrumb */
+.el-breadcrumb__inner {
+  color: var(--c-ink-3) !important;
+}
+
+.el-breadcrumb__inner.is-link {
+  color: var(--c-ink-2) !important;
+}
+
+.el-breadcrumb__inner.is-link:hover {
+  color: var(--el-color-primary) !important;
+}
+
+.el-breadcrumb__separator {
+  color: var(--c-ink-3) !important;
+}
+
+/* Scrollbar：细 + 海岸青调 */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(14, 124, 134, 0.2);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(14, 124, 134, 0.35);
+}
+
+/* ===== 移动端（<=768px）：整体收紧留白，控件改为整行 ===== */
+@media (max-width: 768px) {
+  .page-container {
+    padding: 10px;
+  }
+
+  .page-card {
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  /* 工具栏里的筛选控件占满整行，按钮靠右换行 */
+  .table-toolbar {
+    gap: 8px;
+    padding: 10px;
+  }
+
+  .table-toolbar .spacer {
+    display: none;
+  }
+
+  .table-toolbar .el-input,
+  .table-toolbar .el-select,
+  .table-toolbar .el-date-editor {
+    width: 100% !important;
+  }
+
+  /* 分页居中并允许换行 */
+  .pagination-wrapper {
+    justify-content: center;
+    margin-top: 12px;
+    padding-top: 10px;
+  }
+
+  .pagination-wrapper .el-pagination {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 4px;
+  }
+
+  /* 跳页输入框在手机上放不下，直接隐藏 */
+  .pagination-wrapper .el-pagination__jump {
+    display: none;
+  }
+
+  /* 弹窗不铺满屏幕，左右留一点边距 */
+  .el-dialog {
+    width: 92vw !important;
+    margin-top: 8vh !important;
+  }
+
+  .el-dialog__header {
+    padding: 14px 16px 12px !important;
+  }
+
+  .el-dialog__body {
+    padding: 16px !important;
+  }
+
+  .el-dialog__footer {
+    padding: 12px 16px 16px !important;
+  }
+
+  .el-message-box {
+    width: 88vw !important;
+  }
+
+  /* 表单抽屉在移动端铺满宽度 */
+  .form-drawer.el-drawer {
+    width: 100% !important;
+  }
+
+  .form-drawer .el-drawer__header {
+    padding: 12px 16px;
+  }
+
+  .form-drawer .el-drawer__body {
+    padding: 16px;
+  }
+
+  .form-drawer .el-drawer__footer {
+    padding: 10px 16px;
+  }
+
+  /* 卡片内边距同步收紧 */
+  .el-card__body {
+    padding: 14px !important;
+  }
+
+  .el-card__header {
+    padding: 12px 14px !important;
+  }
 }

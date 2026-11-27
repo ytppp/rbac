@@ -49,6 +49,14 @@ module Api
           role.permission_ids = permitted_permission_ids if params.key?(:permission_ids)
         end
 
+        write_audit_log(
+          action: "create",
+          target_type: "Role",
+          target_id: role.id,
+          target_label: role.name,
+          after: role_audit_snapshot(role.reload)
+        )
+
         render json: RoleSerializer.render(role.reload, user_count: 0), status: :created
       end
 
@@ -59,10 +67,21 @@ module Api
         raise ForbiddenError, "内置角色不允许修改编码" if @role.code_locked? && role_params[:code].present? &&
                                                         role_params[:code] != @role.code
 
+        before = role_audit_snapshot(@role)
+
         Role.transaction do
           @role.update!(role_params)
           @role.permission_ids = permitted_permission_ids if params.key?(:permission_ids)
         end
+
+        write_audit_log(
+          action: "update",
+          target_type: "Role",
+          target_id: @role.id,
+          target_label: @role.name,
+          before: before,
+          after: role_audit_snapshot(@role.reload)
+        )
 
         render json: RoleSerializer.render(@role.reload, user_count: @role.users.count)
       end
@@ -73,7 +92,16 @@ module Api
         raise ForbiddenError, "内置角色不允许删除" if @role.code_locked?
         raise ForbiddenError, "该角色下仍有用户，请先解除关联" if @role.user_roles.exists?
 
+        before = role_audit_snapshot(@role)
         @role.destroy!
+        write_audit_log(
+          action: "delete",
+          target_type: "Role",
+          target_id: @role.id,
+          target_label: before["name"],
+          before: before
+        )
+
         render json: { message: "删除成功" }
       end
 
@@ -90,6 +118,17 @@ module Api
 
       def permitted_permission_ids
         Array(params[:permission_ids]).map(&:to_i).uniq
+      end
+
+      # 审计快照：角色字段 + 关联权限 id
+      def role_audit_snapshot(role)
+        {
+          "name" => role.name,
+          "code" => role.code,
+          "description" => role.description,
+          "status" => role.status,
+          "permission_ids" => role.permission_ids.sort
+        }
       end
     end
   end

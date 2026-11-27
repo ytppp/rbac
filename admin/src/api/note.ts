@@ -47,3 +47,24 @@ export function withdrawNote(id: number) {
 export function fetchNoteReviews(id: number) {
   return request.get<never, { items: ReviewRecord[] }>(`/admin/notes/${id}/reviews`)
 }
+
+/** 运营标记：推荐 / 置顶 / 加精 */
+export function updateNoteFlags(
+  id: number,
+  flags: Partial<Pick<AdminNote, 'pinned' | 'recommended' | 'featured'>>
+) {
+  return request.patch<never, AdminNote>(`/admin/notes/${id}/flags`, flags)
+}
+
+export type NoteBatchOperation = 'archive' | 'delete' | 'channel'
+
+export interface NoteBatchResult {
+  processed: number
+  skipped: number
+  errors: { id: number, message: string }[]
+}
+
+/** 批量下架 / 删除 / 改频道；operation 是后端参数名（避开 Rails 的 action） */
+export function batchNotes(ids: number[], operation: NoteBatchOperation, channel?: string) {
+  return request.post<never, NoteBatchResult>('/admin/notes/batch', { ids, operation, channel })
+}

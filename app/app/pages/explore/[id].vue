@@ -192,8 +192,8 @@
           </article>
           <el-empty v-else :description="$t('detail.noContent')" />
 
-          <!-- 正文底部：举报入口 -->
-          <div class="report-bar">
+          <!-- 正文底部：举报入口（自己的内容不显示） -->
+          <div v-if="!isAuthor" class="report-bar">
             <el-button text size="small" class="report-btn" @click="openReport()">
               <icon name="i-carbon:warning-alt" />
               <span class="ml-1">{{ $t('report.action') }}</span>
@@ -237,7 +237,7 @@ definePageMeta({ hideSiteInfo: true })
 const route = useRoute()
 const localePath = useLocalePath()
 const noteId = String(route.params.id)
-const { isLoggedIn, authHeaders } = useAuth()
+const { isLoggedIn, user, authHeaders } = useAuth()
 const { apiFetch } = useApiFetch()
 
 const { data: note, error: loadError, refresh } = await useAsyncData<NoteDetail>(
@@ -250,6 +250,13 @@ const { data: note, error: loadError, refresh } = await useAsyncData<NoteDetail>
       headers: import.meta.server ? {} : authHeaders(),
     }),
 )
+
+// 作者本人不展示举报入口
+const isAuthor = computed(() => {
+  const userId = user.value?.id
+  const authorId = note.value?.author_id
+  return Boolean(userId && authorId && userId === authorId)
+})
 
 // 仅在「本次首屏来自 SSR」时为 true，客户端路由跳转不会重复请求
 const needsAuthRefresh = useState(`note-detail-auth-${noteId}`, () => import.meta.server)

@@ -8,7 +8,7 @@ module Api
       # GET /api/v1/authors/:id
       def show
         author = User.find(params[:id])
-        paginated = paginate(author.notes.published.sorted.includes(:user, :tags))
+        paginated = paginate(author.notes.published.in_enabled_channels.sorted.includes(:user, :tags))
         note_ids = paginated.map(&:id)
 
         liked_ids = if current_user

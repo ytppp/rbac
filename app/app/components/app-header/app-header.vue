@@ -13,7 +13,7 @@
             </span>
           </NuxtLink>
 
-          <div class="flex-y-center">
+          <div class="header-tools flex-y-center">
             <el-input
               v-model="keyword"
               class="search-input"
@@ -26,17 +26,17 @@
               </template>
             </el-input>
 
-            <el-divider direction="vertical" />
+            <el-divider class="header-divider" direction="vertical" />
             <theme-toggle />
-            <el-divider direction="vertical" />
+            <el-divider class="header-divider" direction="vertical" />
             <locale-toggle />
-            <el-divider direction="vertical" />
+            <el-divider class="header-divider" direction="vertical" />
 
-            <div class="ml-auto flex flex-none items-center gap-14px">
+            <div class="header-actions ml-auto flex flex-none items-center gap-14px">
               <template v-if="isLoggedIn">
-                <el-button type="primary" round @click="goPublish">
+                <el-button class="publish-btn" type="primary" round @click="goPublish">
                   <icon name="i-carbon:add" />
-                  <span class="ml-1">{{ $t('header.publish') }}</span>
+                  <span class="publish-label ml-1">{{ $t('header.publish') }}</span>
                 </el-button>
                 <!-- 站内通知：有未读时显示红点 -->
                 <el-badge :value="unread" :hidden="!unread" :max="99" class="notice-badge">
@@ -295,5 +295,49 @@ onMounted(() => {
 
 .notice-btn:hover {
   color: var(--el-color-primary);
+}
+
+/* 手机端顶栏：只保留一行，去掉分隔线、收紧间距，给搜索框留出可用宽度 */
+@media (max-width: 640px) {
+  .header-tools {
+    min-width: 0;
+    gap: 6px;
+  }
+
+  .header-divider {
+    display: none;
+  }
+
+  .search-input {
+    min-width: 0;
+  }
+
+  /* 需覆盖上面的 14px 内边距，所以放在基础样式之后 */
+  .search-input :deep(.el-input__wrapper) {
+    padding: 0 10px;
+  }
+
+  .search-input :deep(.el-input__inner) {
+    font-size: 12px;
+  }
+
+  .header-actions {
+    gap: 8px;
+  }
+
+  /* 发布按钮在手机上只留 + 号 */
+  .publish-label {
+    display: none;
+  }
+
+  .publish-btn {
+    padding: 0 10px;
+  }
+
+  .notice-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 17px;
+  }
 }
 </style>

@@ -3,13 +3,17 @@ module Api
     # 个人中心：我发布的内容、我的收藏、我点赞的内容
     class MeController < BaseController
       # GET /api/v1/me/notes
+      # 作者自己的内容：已发布 + 已下架（下架态给作者看到处理结果，前端置灰提示）
       def notes
-        render_notes(current_user.notes.published.sorted)
+        render_notes(current_user.notes.where(status: %i[published archived]).sorted)
       end
 
       # GET /api/v1/me/favorites
+      # 只返回仍可访问的内容，避免收藏里残留已下架 / 频道已下线的内容点进去 404
       def favorites
         scope = Note
+          .published
+          .in_enabled_channels
           .joins(:note_favorites)
           .where(note_favorites: { user_id: current_user.id })
           .order("note_favorites.created_at DESC")
@@ -19,6 +23,8 @@ module Api
       # GET /api/v1/me/likes
       def likes
         scope = Note
+          .published
+          .in_enabled_channels
           .joins(:note_likes)
           .where(note_likes: { user_id: current_user.id })
           .order("note_likes.created_at DESC")

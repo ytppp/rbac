@@ -10,15 +10,32 @@ module Api
 
       # POST /api/v1/auth/login
       def login
-        user = User.find_by(email: params[:email].to_s.strip.downcase)
+        email = params[:email].to_s.strip.downcase
+        user = User.find_by(email: email)
+        request_meta = {
+          email: email,
+          ip: request.remote_ip,
+          user_agent: request.user_agent
+        }
 
         # 不区分「用户不存在」和「密码错误」，避免被用来探测已注册邮箱
-        if user.nil? || !user.authenticate(params[:password].to_s)
+        unless user&.authenticate(params[:password].to_s)
+          LoginLog.record_failure(
+            **request_meta,
+            user: user,
+            reason: user ? "密码错误" : "账号不存在"
+          )
           return render_error(:unauthorized, "邮箱或密码错误")
         end
 
-        return render_error(:forbidden, "账号已被禁用，请联系管理员") if user.disabled?
+        # 临时封禁到期后先自动解禁，再判断是否仍被禁用
+        user.lift_expired_ban!
+        if user.disabled?
+          LoginLog.record_failure(**request_meta, user: user, reason: "账号已被封禁")
+          return render_error(:forbidden, user.ban_message)
+        end
 
+        LoginLog.record_success(**request_meta, user: user)
         user.update_column(:last_login_at, Time.current)
 
         render json: session_payload(user)
@@ -74,7 +91,9 @@ module Api
         user = User.find_by(id: payload[:user_id])
 
         return render_error(:unauthorized, "登录已失效，请重新登录") if user.nil?
-        return render_error(:forbidden, "账号已被禁用，请联系管理员") if user.disabled?
+
+        user.lift_expired_ban!
+        return render_error(:forbidden, user.ban_message) if user.disabled?
 
         render json: session_payload(user)
       end

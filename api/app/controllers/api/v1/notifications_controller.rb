@@ -31,6 +31,8 @@ module Api
         {
           id: item.id,
           action: item.action,
+          title: item.title,
+          body: item.body,
           read: item.read_at.present?,
           created_at: item.created_at.iso8601,
           actor: item.actor && {

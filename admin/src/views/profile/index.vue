@@ -91,7 +91,8 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
+import { ElMessage } from 'element-plus/es/components/message/index'
+import type { FormInstance, FormRules } from 'element-plus'
 import { removeAvatar, updatePassword, updateProfile, uploadAvatar } from '@/api/auth'
 import { compressImage } from '@/utils/image'
 import { usePermissionStore } from '@/stores/permission'
@@ -253,5 +254,27 @@ onMounted(async () => {
   margin: 0;
   color: #909399;
   font-size: 12px;
+}
+
+/* 移动端：头像行与表单项改为纵向排列 */
+@media (max-width: 768px) {
+  .avatar-row {
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .narrow-form :deep(.el-form-item) {
+    display: block;
+  }
+
+  .narrow-form :deep(.el-form-item__label) {
+    width: auto !important;
+    justify-content: flex-start;
+    padding-bottom: 4px;
+  }
+
+  .narrow-form :deep(.el-form-item__content) {
+    margin-left: 0 !important;
+  }
 }
 </style>

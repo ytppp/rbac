@@ -40,6 +40,8 @@
     "comment": "{name} commented on your post {title}",
     "like": "{name} liked your post {title}",
     "review": "Your post {title} has a new review result",
+    "report": "Your report on {title} has been handled",
+    "warn": "{title} was reported. Please follow the content guidelines",
     "markAllRead": "Mark all as read",
     "empty": "No notifications yet"
   },
@@ -189,7 +191,9 @@
     "likes": "Liked",
     "emptyNotes": "You have not posted anything yet",
     "emptyFavorites": "You have not saved anything yet",
-    "emptyLikes": "You have not liked anything yet"
+    "emptyLikes": "You have not liked anything yet",
+    "archived": "Unlisted",
+    "archivedTip": "This post has been taken down and is not available"
   },
   "author": {
     "notesCount": "{count} posts",

@@ -1,5 +1,5 @@
 <template>
-  <el-dialog v-model="visible" :title="$t('report.title')" width="420px">
+  <el-dialog v-model="visible" :title="$t('report.title')" width="min(420px, calc(100vw - 32px))">
     <el-form label-position="top">
       <el-form-item :label="$t('report.reason')">
         <el-select v-model="form.reason" style="width: 100%">

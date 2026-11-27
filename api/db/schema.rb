@@ -10,9 +10,48 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
+ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
+
+  create_table "admin_audit_logs", force: :cascade do |t|
+    t.bigint "user_id"
+    t.string "action", null: false
+    t.string "target_type", null: false
+    t.bigint "target_id"
+    t.string "target_label"
+    t.jsonb "changeset", default: {}, null: false
+    t.string "ip"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_admin_audit_logs_on_created_at"
+    t.index ["target_type", "target_id"], name: "index_admin_audit_logs_on_target_type_and_target_id"
+    t.index ["user_id"], name: "index_admin_audit_logs_on_user_id"
+  end
+
+  create_table "announcements", force: :cascade do |t|
+    t.string "title", null: false
+    t.text "body", null: false
+    t.integer "target", default: 0, null: false
+    t.bigint "user_id"
+    t.bigint "sender_id", null: false
+    t.integer "recipients_count", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["sender_id"], name: "index_announcements_on_sender_id"
+    t.index ["user_id"], name: "index_announcements_on_user_id"
+  end
+
+  create_table "channels", force: :cascade do |t|
+    t.string "name", null: false
+    t.string "icon", default: "", null: false
+    t.integer "sort", default: 0, null: false
+    t.integer "status", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["name"], name: "index_channels_on_name", unique: true
+    t.index ["sort"], name: "index_channels_on_sort"
+  end
 
   create_table "comment_likes", force: :cascade do |t|
     t.bigint "user_id", null: false
@@ -36,6 +75,43 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
     t.index ["note_id"], name: "index_comments_on_note_id"
     t.index ["parent_id"], name: "index_comments_on_parent_id"
     t.index ["user_id"], name: "index_comments_on_user_id"
+  end
+
+  create_table "login_logs", force: :cascade do |t|
+    t.bigint "user_id"
+    t.string "email"
+    t.string "ip"
+    t.text "user_agent"
+    t.boolean "success", default: false, null: false
+    t.string "failure_reason"
+    t.boolean "abnormal", default: false, null: false
+    t.string "abnormal_reason"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.datetime "handled_at"
+    t.bigint "handled_by_id"
+    t.index ["abnormal", "handled_at"], name: "index_login_logs_on_abnormal_and_handled_at"
+    t.index ["abnormal"], name: "index_login_logs_on_abnormal"
+    t.index ["email"], name: "index_login_logs_on_email"
+    t.index ["user_id", "created_at"], name: "index_login_logs_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_login_logs_on_user_id"
+  end
+
+  create_table "media_assets", force: :cascade do |t|
+    t.string "url", null: false
+    t.string "storage_key", null: false
+    t.string "filename"
+    t.string "content_type"
+    t.bigint "byte_size", default: 0, null: false
+    t.integer "width"
+    t.integer "height"
+    t.string "scope", default: "notes", null: false
+    t.bigint "uploader_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["created_at"], name: "index_media_assets_on_created_at"
+    t.index ["uploader_id"], name: "index_media_assets_on_uploader_id"
+    t.index ["url"], name: "index_media_assets_on_url", unique: true
   end
 
   create_table "note_favorites", force: :cascade do |t|
@@ -96,7 +172,15 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
     t.text "content", default: "", null: false
     t.jsonb "sections", default: [], null: false
     t.integer "status", default: 2, null: false
+    t.bigint "channel_id"
+    t.boolean "recommended", default: false, null: false
+    t.boolean "pinned", default: false, null: false
+    t.boolean "featured", default: false, null: false
+    t.datetime "scheduled_at"
     t.index ["channel"], name: "index_notes_on_channel"
+    t.index ["channel_id"], name: "index_notes_on_channel_id"
+    t.index ["pinned", "recommended"], name: "index_notes_on_pinned_and_recommended"
+    t.index ["scheduled_at"], name: "index_notes_on_scheduled_at"
     t.index ["sort"], name: "index_notes_on_sort"
     t.index ["status"], name: "index_notes_on_status"
     t.index ["user_id"], name: "index_notes_on_user_id"
@@ -111,6 +195,10 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
     t.datetime "read_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "title"
+    t.text "body"
+    t.bigint "announcement_id"
+    t.index ["announcement_id"], name: "index_notifications_on_announcement_id"
     t.index ["note_id"], name: "index_notifications_on_note_id"
     t.index ["user_id", "read_at"], name: "index_notifications_on_user_id_and_read_at"
     t.index ["user_id"], name: "index_notifications_on_user_id"
@@ -174,6 +262,16 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
     t.index ["status"], name: "index_roles_on_status"
   end
 
+  create_table "sensitive_words", force: :cascade do |t|
+    t.string "word", null: false
+    t.boolean "enabled", default: true, null: false
+    t.bigint "created_by"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["enabled"], name: "index_sensitive_words_on_enabled"
+    t.index ["word"], name: "index_sensitive_words_on_word", unique: true
+  end
+
   create_table "tags", force: :cascade do |t|
     t.string "name", null: false
     t.integer "notes_count", default: 0, null: false
@@ -202,15 +300,23 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "avatar_url"
+    t.string "ban_reason"
+    t.datetime "banned_until"
+    t.string "mute_reason"
+    t.datetime "muted_until"
     t.index "lower((email)::text)", name: "index_users_on_lower_email", unique: true
+    t.index ["banned_until"], name: "index_users_on_banned_until"
+    t.index ["muted_until"], name: "index_users_on_muted_until"
     t.index ["status"], name: "index_users_on_status"
   end
 
+  add_foreign_key "admin_audit_logs", "users", on_delete: :nullify
   add_foreign_key "comment_likes", "comments", on_delete: :cascade
   add_foreign_key "comment_likes", "users", on_delete: :cascade
   add_foreign_key "comments", "comments", column: "parent_id", on_delete: :cascade
   add_foreign_key "comments", "notes", on_delete: :cascade
   add_foreign_key "comments", "users", on_delete: :cascade
+  add_foreign_key "login_logs", "users", on_delete: :nullify
   add_foreign_key "note_favorites", "notes", on_delete: :cascade
   add_foreign_key "note_favorites", "users", on_delete: :cascade
   add_foreign_key "note_likes", "notes", on_delete: :cascade
@@ -219,6 +325,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_13_000010) do
   add_foreign_key "note_reviews", "users", column: "reviewer_id"
   add_foreign_key "note_tags", "notes", on_delete: :cascade
   add_foreign_key "note_tags", "tags", on_delete: :cascade
+  add_foreign_key "notes", "channels"
   add_foreign_key "notes", "users", on_delete: :nullify
   add_foreign_key "notifications", "notes", on_delete: :cascade
   add_foreign_key "notifications", "users", column: "actor_id", on_delete: :nullify

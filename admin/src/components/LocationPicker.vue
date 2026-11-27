@@ -73,8 +73,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import AMapLoader from '@amap/amap-jsapi-loader'
-import { ElMessage } from 'element-plus'
+import { ElMessage } from 'element-plus/es/components/message/index'
 import { Location } from '@element-plus/icons-vue'
 import type { NoteSectionPoint } from '@/types'
 
@@ -164,6 +163,8 @@ async function initMap() {
   mapLoading.value = true
   try {
     window._AMapSecurityConfig = { securityJsCode }
+    // 按需加载：只有真正打开地图弹窗时才拉取高德 SDK
+    const { default: AMapLoader } = await import('@amap/amap-jsapi-loader')
     api = (await AMapLoader.load({
       key: amapKey,
       version: '2.0',

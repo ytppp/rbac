@@ -3,18 +3,14 @@
 #   - 默认所有内容作者只能看到、只能编辑自己的；
 #   - 拥有 content:review:list 权限（审核模块入口）或超管才能看全部并绕过状态机；
 #   - 内容永远不会「凭空」变成 published，必须经过审核；
-#   - published/archived 态的内容一旦被改了「内容字段」（title/cover/content/sections/avatar_color），
-#     后端会自动把状态打回 pending 并记录 auto_pending 流水，任何人都逃不过；
+#   - 作者可以编辑自己的草稿/待审/驳回/已发布内容，已下架内容只有审核视角能改；
+#   - 任何人（含超级管理员）编辑已发布内容后都会回到待审，必须重新审核通过才能发布；
 #   - 所有状态变更都写 note_reviews，前端按权限决定是否脱敏审核人姓名。
 module Api
   module V1
     module Admin
       class NotesController < Api::V1::BaseController
-        before_action :set_note, only: %i[update destroy submit withdraw reviews]
-
-        # 这几个字段被视为「内容本身」的变更：published 后修改任何一个都会触发重新审核。
-        # sort / channel / tags 属于运营字段，由超管/审核维护，不走内容审核链路。
-        CONTENT_FIELDS = %w[title cover_url cover_ratio avatar_color content sections].freeze
+        before_action :set_note, only: %i[update destroy submit withdraw reviews flags]
 
         def index
           authorize!("content:note:list")
@@ -27,7 +23,8 @@ module Api
 
           render json: {
             items: NoteSerializer.render_admin_collection(paginated),
-            channels: Note.channel_list_all,
+            # 后台表单需要全部频道（含暂无内容的频道），便于新建内容时选择
+            channels: [Note::ALL_CHANNEL] + Channel.sorted.pluck(:name),
             meta: pagination_meta(paginated)
           }
         end
@@ -35,7 +32,7 @@ module Api
         def create
           authorize!("content:note:create")
 
-          note = Note.new(note_params)
+          note = Note.new(SensitiveWordFilter.filter_note_attributes(note_params).with_indifferent_access)
           note.user = current_user
           note.author_name = current_user.name
           # 新建一律从草稿起，避免任何绕过审核直接上线的口子
@@ -43,6 +40,13 @@ module Api
           note.save!
           sync_tags(note, params[:tags])
           # 审核时间线等作者真正点「提交审核」时再写；create 本身不算状态流转
+          write_audit_log(
+            action: "create",
+            target_type: "Note",
+            target_id: note.id,
+            target_label: note.title,
+            after: note_audit_snapshot(note)
+          )
           render json: NoteSerializer.render_admin(note.reload), status: :created
         end
 
@@ -52,11 +56,30 @@ module Api
           raise ForbiddenError, "无权限修改他人发布的内容" unless editable_by?(@note)
 
           previous_status = @note.status
+          before = note_audit_snapshot(@note)
           new_status = params[:status].presence
-          updates = note_params.except(:status)
-          content_changed = content_fields_changed?(updates)
+          updates = SensitiveWordFilter
+            .filter_note_attributes(note_params.except(:status))
+            .with_indifferent_access
+          # 排期时间：只有进入 / 调整 scheduled 时才会写入
+          scheduled_time = parse_scheduled_at(params[:scheduled_at])
+          return if performed?
 
-          if new_status && new_status != previous_status
+          # 作者主动选择「保存为草稿」：已发布内容直接转草稿，暂停线上展示，不进入待审
+          save_as_draft = params[:save_as_draft].to_s == "true"
+          if save_as_draft
+            raise ForbiddenError, "只有作者本人可以把已发布内容保存为草稿" unless @note.user_id == current_user.id
+            raise ForbiddenError, "只有已发布内容才能转为草稿" unless previous_status == "published"
+          end
+
+          # 管理员显式指定了不同的状态
+          explicit_status_change = !save_as_draft && new_status.present? && new_status != previous_status
+          # 任何人修改已发布 / 已排期内容 → 自动打回待审，必须重新走审核流程（超管也不例外）
+          content_edited = note_changed?(updates, params[:tags])
+          auto_repending = !save_as_draft && !explicit_status_change &&
+                           %w[published scheduled].include?(previous_status) && content_edited
+
+          if explicit_status_change
             # 显式改状态：只有审核视角能做，且必须写入审核流水
             authorize!("content:review:list")
             updates[:status] = new_status
@@ -65,27 +88,88 @@ module Api
             if @note.user_id == current_user.id && !has_review_privilege?
               raise ForbiddenError, "作者不能手动修改审核状态，请走提交/撤回入口"
             end
-          elsif content_changed && %w[published archived].include?(previous_status)
-            # 已发布/已下架的内容被改了内容字段 → 强制重新审核
+
+            if new_status == "scheduled"
+              if scheduled_time.nil?
+                return render_error(:unprocessable_content, "定时发布必须选择晚于当前时间的发布时间")
+              end
+
+              updates[:scheduled_at] = scheduled_time
+            elsif previous_status == "scheduled" || scheduled_time.present?
+              # 离开排期态：清空排期时间，旧任务会因状态不符自动空跑
+              updates[:scheduled_at] = nil
+            end
+          elsif save_as_draft
+            updates[:status] = "draft"
+          elsif auto_repending
             updates[:status] = "pending"
+            updates[:scheduled_at] = nil if previous_status == "scheduled"
           end
 
-          @note.update!(updates)
-          sync_tags(@note, params[:tags])
+          status_changed = updates[:status].present? && updates[:status] != previous_status
+          # 状态仍为 scheduled、只调整发布时间
+          rescheduled = !status_changed && previous_status == "scheduled" &&
+                        updates[:status].blank? && scheduled_time.present?
+          updates[:scheduled_at] = scheduled_time if rescheduled
 
-          # 写审核流水
-          if updates[:status] && updates[:status] != previous_status
-            review!(
-              @note.reload,
-              previous_status,
-              updates[:status],
-              action: new_status ? action_for_manual_change(previous_status, updates[:status]) : "auto_pending",
-              reviewer: (new_status ? current_user : nil),
-              reason: params[:reason].presence
+          if status_changed
+            review_action =
+              if save_as_draft
+                "save_draft"
+              elsif auto_repending
+                "auto_pending"
+              else
+                action_for_manual_change(previous_status, updates[:status])
+              end
+            review_reason =
+              if save_as_draft
+                "作者将已发布内容保存为草稿，暂停线上展示"
+              elsif auto_repending && previous_status == "scheduled"
+                "已排期内容被修改，系统自动打回待审并取消原排期"
+              elsif auto_repending
+                "内容已修改，系统自动打回待审"
+              else
+                params[:reason].presence || "管理员手动将状态从 #{previous_status} 调整为 #{updates[:status]}"
+              end
+          elsif rescheduled
+            review_action = "schedule_publish"
+            review_reason = "管理员将定时发布时间调整为 #{scheduled_time.strftime('%Y-%m-%d %H:%M')}"
+          end
+
+          # 内容、审核流水、审计日志要么一起成功，要么一起回滚，避免半写入
+          Note.transaction do
+            @note.update!(updates)
+            sync_tags(@note, params[:tags])
+
+            if status_changed
+              review!(
+                @note,
+                previous_status,
+                updates[:status],
+                action: review_action,
+                reviewer: (auto_repending ? nil : current_user),
+                reason: review_reason
+              )
+            end
+
+            # 审计日志：状态流转用对应的审核动作，改排期记定时发布，普通编辑记 update
+            write_audit_log(
+              action: status_changed ? review_action : (rescheduled ? review_action : "update"),
+              target_type: "Note",
+              target_id: @note.id,
+              target_label: @note.title,
+              before: before,
+              after: note_audit_snapshot(@note)
             )
-            # 通过/下架/重新发布时通知作者
-            notify_review(@note, previous_status)
           end
+
+          # 进入 / 调整排期后重新入队，确保新时间生效
+          if @note.scheduled? && (status_changed || rescheduled)
+            NotePublishJob.set(wait_until: @note.scheduled_at).perform_later(@note.id)
+          end
+
+          # 通过/下架/重新发布/排期时通知作者（事务提交后再入队）
+          notify_review(@note, previous_status) if status_changed
 
           render json: NoteSerializer.render_admin(@note.reload)
         end
@@ -94,7 +178,17 @@ module Api
           authorize!("content:note:delete")
           raise ForbiddenError, "无权限删除他人发布的内容" unless deletable_by?(@note)
 
+          target_id = @note.id
+          target_label = @note.title
+          before = note_audit_snapshot(@note)
           @note.destroy!
+          write_audit_log(
+            action: "delete",
+            target_type: "Note",
+            target_id: target_id,
+            target_label: target_label,
+            before: before
+          )
           render json: { message: "删除成功" }
         end
 
@@ -109,6 +203,14 @@ module Api
           previous = @note.status
           @note.update!(status: "pending")
           review!(@note, previous, "pending", action: "submit", reviewer: current_user)
+          write_audit_log(
+            action: "submit",
+            target_type: "Note",
+            target_id: @note.id,
+            target_label: @note.title,
+            before: { "status" => previous },
+            after: { "status" => @note.status }
+          )
 
           render json: NoteSerializer.render_admin(@note.reload)
         end
@@ -123,6 +225,35 @@ module Api
           previous = @note.status
           @note.update!(status: "draft")
           review!(@note, previous, "draft", action: "withdraw", reviewer: current_user)
+          write_audit_log(
+            action: "withdraw",
+            target_type: "Note",
+            target_id: @note.id,
+            target_label: @note.title,
+            before: { "status" => previous },
+            after: { "status" => @note.status }
+          )
+
+          render json: NoteSerializer.render_admin(@note.reload)
+        end
+
+        # PATCH /admin/notes/:id/flags —— 推荐 / 置顶 / 加精
+        def flags
+          authorize!("content:note:feature")
+
+          updates = params.permit(:pinned, :recommended, :featured).to_h
+          raise ActionController::ParameterMissing, :flag if updates.empty?
+
+          before = note_audit_snapshot(@note)
+          @note.update!(updates)
+          write_audit_log(
+            action: "flag",
+            target_type: "Note",
+            target_id: @note.id,
+            target_label: @note.title,
+            before: before,
+            after: note_audit_snapshot(@note.reload)
+          )
 
           render json: NoteSerializer.render_admin(@note.reload)
         end
@@ -155,6 +286,92 @@ module Api
           render json: { items: items }
         end
 
+        # POST /admin/notes/batch —— 批量下架 / 删除 / 改频道
+        # 注意：参数名叫 operation，Rails 的 params[:action] 是控制器动作名
+        def batch
+          operation = params[:operation].to_s
+          raise ForbiddenError, "不支持的批量操作" unless %w[archive delete channel].include?(operation)
+
+          case operation
+          when "archive", "channel"
+            authorize!("content:note:update", "content:review:list")
+          when "delete"
+            authorize!("content:note:delete")
+          end
+
+          ids = Array(params[:ids]).map(&:to_i).uniq
+          raise ActionController::ParameterMissing, :ids if ids.empty?
+
+          channel = params[:channel].to_s.strip
+          raise ActionController::ParameterMissing, :channel if operation == "channel" && channel.blank?
+
+          processed = 0
+          skipped = 0
+          errors = []
+
+          Note.where(id: ids).find_each do |note|
+            if operation == "archive" && note.archived?
+              skipped += 1
+              next
+            end
+            if operation == "delete" && !deletable_by?(note)
+              skipped += 1
+              next
+            end
+            if operation == "channel" && note.channel == channel
+              skipped += 1
+              next
+            end
+
+            begin
+              before = note_audit_snapshot(note)
+
+              case operation
+              when "archive"
+                previous = note.status
+                note.update!(status: "archived")
+                review!(note, previous, "archived", action: "archive", reviewer: current_user)
+                notify_review(note, previous)
+                write_audit_log(
+                  action: "archive",
+                  target_type: "Note",
+                  target_id: note.id,
+                  target_label: note.title,
+                  before: before,
+                  after: note_audit_snapshot(note)
+                )
+              when "channel"
+                note.update!(channel: channel)
+                write_audit_log(
+                  action: "update",
+                  target_type: "Note",
+                  target_id: note.id,
+                  target_label: note.title,
+                  before: before,
+                  after: note_audit_snapshot(note)
+                )
+              when "delete"
+                target_id = note.id
+                target_label = note.title
+                note.destroy!
+                write_audit_log(
+                  action: "delete",
+                  target_type: "Note",
+                  target_id: target_id,
+                  target_label: target_label,
+                  before: before
+                )
+              end
+
+              processed += 1
+            rescue StandardError => e
+              errors << { id: note.id, message: e.message }
+            end
+          end
+
+          render json: { processed: processed, skipped: skipped, errors: errors }
+        end
+
         private
 
         def set_note
@@ -183,8 +400,8 @@ module Api
           return true if has_review_privilege?
 
           return false unless note.user_id == current_user.id
-          # 作者自己不能在 published/archived 态直接编辑（要么撤回要么等审核）
-          return false if %w[published archived].include?(note.status)
+          # 作者可以继续维护自己已发布的内容；已下架是处罚态，只有审核视角能改
+          return false if note.status == "archived"
 
           true
         end
@@ -200,32 +417,43 @@ module Api
           true
         end
 
-        # 对比 updates 里的内容字段和现有 note 是否有变化
-        def content_fields_changed?(updates)
-          CONTENT_FIELDS.any? do |key|
-            next false unless updates.key?(key)
+        # 判断本次提交是否真的改了内容（含标签），避免无改动保存也触发重审
+        def note_changed?(updates, tag_names)
+          raw = updates.respond_to?(:to_unsafe_h) ? updates.to_unsafe_h : updates.to_h
+          fields_changed = raw.any? do |key, value|
+            normalize_value(@note.public_send(key)) != normalize_value(value)
+          end
+          tags_changed = !tag_names.nil? && Array(tag_names).map(&:to_s).sort != @note.tags.map(&:name).sort
 
-            old_val = @note.send(key)
-            new_val = updates[key]
-            # sections 数组要做深比较
-            key == "sections" ? old_val != new_val : old_val != new_val
+          fields_changed || tags_changed
+        end
+
+        # 把 Hash / Parameters / 数组递归转成可稳定比较的结构，忽略 key 顺序
+        def normalize_value(value)
+          case value
+          when ActionController::Parameters
+            normalize_value(value.to_unsafe_h)
+          when Hash
+            value.to_h.map { |key, item| [ key.to_s, normalize_value(item) ] }.sort.to_h
+          when Array
+            value.map { |item| normalize_value(item) }
+          else
+            value
           end
         end
 
         # 根据状态流转选择审核流水的 action
         def action_for_manual_change(from, to)
-          case [from, to]
-          when %w[draft published], %w[rejected published], %w[pending published]
-            "approve"
-          when %w[* rejected]
-            "reject"
-          when %w[published archived]
-            "archive"
-          when %w[archived published]
-            "restore"
-          else
-            "force_publish"
-          end
+          return "reject" if to == "rejected"
+          return "approve" if to == "scheduled" && %w[draft rejected pending].include?(from)
+          return "approve" if to == "published" && %w[draft rejected pending].include?(from)
+          return "schedule_publish" if from == "scheduled" && to == "published"
+          return "unschedule" if from == "scheduled" && %w[pending draft].include?(to)
+          return "archive" if from == "published" && to == "archived"
+
+          return "restore" if from == "archived" && to == "published"
+
+          "force_publish"
         end
 
         # 写一条审核流水，from_status/to_status 存整数避免历史歧义
@@ -240,6 +468,20 @@ module Api
           )
         end
 
+        # 审计快照：内容的核心运营字段
+        def note_audit_snapshot(note)
+          {
+            "title" => note.title,
+            "channel" => note.channel,
+            "sort" => note.sort,
+            "pinned" => note.pinned,
+            "recommended" => note.recommended,
+            "featured" => note.featured,
+            "status" => note.status,
+            "scheduled_at" => note.scheduled_at&.iso8601
+          }
+        end
+
         def sync_tags(note, names)
           return if names.nil?
 
@@ -248,10 +490,24 @@ module Api
         end
 
         def notify_review(note, previous_status)
-          return unless %w[published archived].include?(note.status)
+          return unless %w[published archived scheduled].include?(note.status)
           return if previous_status == note.status
 
           NotificationJob.perform_later(user_id: note.user_id, action: "review", note_id: note.id)
+        end
+
+        # 解析排期时间：为空返回 nil，非法 / 过去时间直接渲染 422
+        def parse_scheduled_at(value)
+          return nil if value.blank?
+
+          time = Time.zone.parse(value.to_s)
+          return time if time && time > Time.current
+
+          render_error(:unprocessable_content, "定时发布时间必须晚于当前时间")
+          nil
+        rescue ArgumentError, TypeError
+          render_error(:unprocessable_content, "定时发布时间格式不正确")
+          nil
         end
 
         def note_params
