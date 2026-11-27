@@ -1,7 +1,9 @@
 source "https://rubygems.org"
 git_source(:github) { |repo| "https://github.com/#{repo}.git" }
 
-ruby "3.3.5"
+# 只要求 3.3.x：CI 的 runner 镜像只保留每个小版本的最新补丁（如 3.3.14），
+# 写死 3.3.5 会导致 setup-ruby 找不到对应版本
+ruby "~> 3.3.0"
 
 gem "rails", "~> 7.1.5"
 gem "pg", "~> 1.5"

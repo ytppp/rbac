@@ -35,7 +35,8 @@ jobs:
 
       - uses: ruby/setup-ruby@v1
         with:
-          ruby-version: '3.3.5'
+          # 用 3.3 而不是具体补丁号：新 runner 镜像只提供每个小版本的最新补丁
+          ruby-version: '3.3'
           bundler-cache: true
           working-directory: api
 
