@@ -1,0 +1,205 @@
+# 生产环境编排（单机 docker compose 起步）
+#
+# 使用步骤：
+#   1. cp .env.production.example .env.production，填入真实值（该文件不入库）
+#   2. 启动（镜像内完成前端构建，不需要在宿主机预构建产物）：
+#        docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# 镜像：
+#   api/sidekiq -> api/Dockerfile.prod      （生产 gem 组、带 lock、启动时迁移）
+#   app         -> app/Dockerfile.prod      （nuxt build 产物，node 直接运行）
+#   admin       -> admin/Dockerfile.prod    （vite 产物 + nginx）
+#
+# 端口只绑定 127.0.0.1，对外统一由宿主机 nginx 做 HTTPS 与同域反代
+# 宿主机 nginx 配置见 deploy/nginx/tracemark.conf：
+#   /            -> 127.0.0.1:3001（社区端 SSR）
+#   /api、/uploads -> 127.0.0.1:3000（Rails）
+#   admin 域名    -> 127.0.0.1:8080（后台静态站）
+
+name: tracemark-prod
+
+x-logging: &default-logging
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "5"
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    <<: *default-logging
+    environment:
+      POSTGRES_USER: ${DB_USER:?DB_USER 未设置}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD 未设置}
+      POSTGRES_DB: ${DB_NAME:-tracemark_production}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d ${DB_NAME:-tracemark_production}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    <<: *default-logging
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD 未设置}
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --requirepass
+      - ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.prod
+    image: tracemark/api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    <<: *default-logging
+    env_file:
+      - .env.production
+    environment:
+      RAILS_ENV: production
+      RAILS_LOG_TO_STDOUT: "true"
+      DB_HOST: db
+      DB_PORT: "5432"
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+    volumes:
+      # 对象存储上线前（阶段 0.5）先保留本地图片，避免容器重建丢图
+      - uploads_data:/app/public/uploads
+    ports:
+      - "127.0.0.1:${API_PORT:-3000}:3000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:3000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 1G
+
+  sidekiq:
+    build:
+      context: ./api
+      dockerfile: Dockerfile.prod
+    image: tracemark/api:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    <<: *default-logging
+    env_file:
+      - .env.production
+    environment:
+      RAILS_ENV: production
+      RAILS_LOG_TO_STDOUT: "true"
+      DB_HOST: db
+      DB_PORT: "5432"
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379/0
+      # 迁移只由 api 容器执行，sidekiq 跳过避免并发
+      SKIP_DB_PREPARE: "1"
+    volumes:
+      - uploads_data:/app/public/uploads
+    command: ["bundle", "exec", "sidekiq", "-c", "${SIDEKIQ_CONCURRENCY:-5}", "-q", "default:5"]
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  app:
+    build:
+      context: ./app
+      dockerfile: Dockerfile.prod
+      args:
+        SITE_BASE: ${SITE_BASE:-}
+        ADMIN_BASE: ${ADMIN_BASE:-}
+        AMAP_KEY: ${AMAP_KEY:-}
+        AMAP_SECURITY_JS_CODE: ${AMAP_SECURITY_JS_CODE:-}
+    image: tracemark/app:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    <<: *default-logging
+    working_dir: /app
+    # 前端容器只注入公开变量，不把数据库 / JWT 等密钥带进去
+    environment:
+      NITRO_HOST: 0.0.0.0
+      NITRO_PORT: "3000"
+      # SSR 走容器内网直连 api；浏览器访问走对外域名
+      NUXT_API_SERVER_BASE: http://api:3000/api/v1
+      NUXT_PUBLIC_API_BASE: ${PUBLIC_API_BASE:?PUBLIC_API_BASE 未设置}
+      NUXT_PUBLIC_SITE_BASE: ${SITE_BASE:-}
+      NUXT_PUBLIC_ADMIN_BASE: ${ADMIN_BASE:-}
+      NUXT_PUBLIC_AMAP_KEY: ${AMAP_KEY:-}
+      NUXT_PUBLIC_AMAP_SECURITY_JS_CODE: ${AMAP_SECURITY_JS_CODE:-}
+    ports:
+      - "127.0.0.1:${APP_PORT:-3001}:3000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:3000/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 1G
+
+  admin:
+    build:
+      context: ./admin
+      dockerfile: Dockerfile.prod
+      args:
+        VITE_API_BASE_URL: ${ADMIN_API_BASE_URL:-/api/v1}
+        VITE_APP_TITLE: ${ADMIN_APP_TITLE:-行迹·管理平台}
+        VITE_AMAP_KEY: ${AMAP_KEY:-}
+        VITE_AMAP_SECURITY_JS_CODE: ${AMAP_SECURITY_JS_CODE:-}
+    image: tracemark/admin:${IMAGE_TAG:-latest}
+    restart: unless-stopped
+    <<: *default-logging
+    ports:
+      - "127.0.0.1:${ADMIN_PORT:-8080}:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  db_data:
+  redis_data:
+  uploads_data:

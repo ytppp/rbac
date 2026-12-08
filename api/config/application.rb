@@ -13,6 +13,13 @@ require "action_view/railtie"
 # 读取 Gemfile，把里面的 gem 自动加载进来
 Bundler.require(*Rails.groups)
 
+# 环境变量统一放在仓库根目录的 .env：dotenv-rails 默认只认 api/.env，
+# 本地非 Docker 启动时在这里补一次（已存在的环境变量不会被覆盖，容器编排优先）
+if ENV["RAILS_ENV"] != "production"
+  require "dotenv"
+  Dotenv.load(File.expand_path("../../.env", __dir__))
+end
+
 module Tracemark
   class Application < Rails::Application
     # 加载 Rails 7.1 的默认配置（框架推荐的一套默认值，升级时保持行为一致）

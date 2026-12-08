@@ -6,3 +6,5 @@ tmp
 storage
 coverage
 node_modules
+# 上传文件不进镜像：生产走对象存储或挂载卷
+public/uploads

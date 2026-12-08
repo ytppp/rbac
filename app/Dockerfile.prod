@@ -1,0 +1,39 @@
+# 社区端生产镜像：nuxt build 出 nitro 产物 → node 直接跑
+# 构建：docker build -f app/Dockerfile.prod -t tracemark/app:latest app
+
+FROM node:20-alpine AS build
+ENV LANG=C.UTF-8 \
+    TZ=Asia/Shanghai
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm install -g npm@11 --no-audit --no-fund \
+    && npm ci --no-audit --no-fund
+
+COPY . .
+
+# 这些值会被烘焙进产物（sitemap / OG / 分享链接）；运行时仍可用 NUXT_PUBLIC_* 覆盖公开项
+ARG SITE_BASE=
+ARG ADMIN_BASE=
+ARG AMAP_KEY=
+ARG AMAP_SECURITY_JS_CODE=
+ENV SITE_BASE=$SITE_BASE \
+    ADMIN_BASE=$ADMIN_BASE \
+    AMAP_KEY=$AMAP_KEY \
+    AMAP_SECURITY_JS_CODE=$AMAP_SECURITY_JS_CODE
+
+RUN npm run build
+
+FROM node:20-alpine AS runtime
+ENV NODE_ENV=production \
+    TZ=Asia/Shanghai \
+    NITRO_HOST=0.0.0.0 \
+    NITRO_PORT=3000
+WORKDIR /app
+
+# nitro 产物自带运行时依赖，不需要再装 node_modules
+COPY --from=build --chown=node:node /app/.output ./.output
+
+USER node
+EXPOSE 3000
+CMD ["node", ".output/server/index.mjs"]

@@ -16,6 +16,9 @@ Rails.application.routes.draw do
       post   "auth/refresh", to: "auth#refresh"
       delete "auth/logout", to: "auth#logout"
       get    "auth/me",     to: "auth#me"
+      # 找回密码：申请重置邮件、用邮件里的 token 设置新密码
+      post   "auth/password/forgot", to: "password_resets#create"
+      post   "auth/password/reset",  to: "password_resets#update"
 
       get "menus", to: "menus#index"
 

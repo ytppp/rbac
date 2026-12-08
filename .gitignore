@@ -1,0 +1,4 @@
+# 生产环境变量真实值不入库，模板见 .env.production.example
+.env
+.env.production
+.env.*.local

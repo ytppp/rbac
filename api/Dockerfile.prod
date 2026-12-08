@@ -1,0 +1,40 @@
+# Rails 生产镜像：不装开发/测试 gem，自带 lock，启动时按需迁移
+# 构建：docker build -f api/Dockerfile.prod -t tracemark/api:latest api
+
+FROM ruby:3.3-slim
+
+ENV LANG=C.UTF-8 \
+    TZ=Asia/Shanghai \
+    RAILS_ENV=production \
+    BUNDLE_WITHOUT=development:test \
+    BUNDLE_JOBS=4 \
+    BUNDLE_RETRY=3 \
+    RAILS_LOG_TO_STDOUT=true \
+    RAILS_SERVE_STATIC_FILES=false
+
+# libpq-dev / build-essential 编译 pg 原生扩展；postgresql-client 提供 pg_isready
+RUN apt-get update -qq && \
+    apt-get install -y --no-install-recommends \
+      build-essential \
+      libpq-dev \
+      postgresql-client \
+      curl \
+      tzdata && \
+    rm -rf /var/lib/apt/lists/*
+
+WORKDIR /app
+
+# 带上 lock，保证生产 gem 版本与本地一致；先装 gem 命中层缓存
+COPY Gemfile Gemfile.lock ./
+RUN bundle install && rm -rf /usr/local/bundle/cache
+
+COPY . .
+
+# 启动脚本放到 /usr/local/bin，避免被运行时挂载覆盖
+COPY docker/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
+RUN chmod +x /usr/local/bin/entrypoint.prod.sh
+
+EXPOSE 3000
+
+ENTRYPOINT ["/usr/local/bin/entrypoint.prod.sh"]
+CMD ["bundle", "exec", "rails", "server", "-b", "0.0.0.0", "-p", "3000"]

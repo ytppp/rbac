@@ -70,7 +70,8 @@
 │   └── Dockerfile               # node:20-alpine 镜像
 │
 ├── docker-compose.yml           # db / redis / sidekiq / api / admin / app 六服务编排
-├── api/.env.example             # Docker 与本地启动共用的环境变量模板
+├── .env.example                 # 开发环境变量模板（复制为根目录 .env，后端与编排共用）
+├── .env.production.example      # 生产环境变量模板
 └── README.md
 ```
 
@@ -159,7 +160,7 @@ docker compose down -v                                # 停止并删除容器 + 
 
 ### 4. 环境变量
 
-`.env.example`（模板见 `api/.env.example`，复制到仓库根目录并改名为 `.env`）可覆盖默认值，`docker compose` 会自动读取：
+根目录 `.env.example` 复制为 `.env` 即可覆盖默认值，`docker compose` 与本地 Rails 都会读取（生产模板见 `.env.production.example`）：
 
 ```ini
 DB_USER=postgres
@@ -196,7 +197,8 @@ cd api
 bundle install
 
 # 配置环境变量（可选，不配置则使用 database.yml 中的默认值）
-cp .env.example .env
+# 模板在仓库根目录，Rails 启动时会自动读取根目录的 .env
+cp ../.env.example ../.env
 
 # 建库、建表、灌入初始权限与账号
 bin/rails db:create
@@ -207,17 +209,20 @@ bin/rails db:seed
 bin/rails server
 ```
 
-`.env` 关键项：
+`.env` 关键项（根目录）：
 
 ```ini
 DB_HOST=localhost
 DB_PORT=5432
 DB_USER=postgres
 DB_PASSWORD=postgres
-JWT_SECRET=please-change-me-to-a-long-random-string   # 生产环境必须替换
-JWT_EXPIRE_HOURS=12
+JWT_SECRET=dev-only-secret-please-change-in-production-32chars   # 生产环境必须替换
+JWT_ACCESS_EXPIRE_HOURS=2
+JWT_REFRESH_EXPIRE_DAYS=7
 CORS_ORIGINS=http://localhost:5173,http://localhost:3001   # admin 与 app 都要放行
 ```
+
+前端（app / admin）不再保存任何 Key：高德地图 Key 统一放在根目录 `.env`（`AMAP_KEY` / `AMAP_SECURITY_JS_CODE`），Docker 开发由 compose 注入；非 Docker 本地开发时 `export` 这两个变量再启动即可。`admin/.env.development` 只保留 `VITE_API_BASE_URL` / `VITE_APP_TITLE` 这类非敏感项。
 
 ### 2. 管理后台 admin
 

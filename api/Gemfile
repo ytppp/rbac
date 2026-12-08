@@ -32,7 +32,8 @@ gem "tzinfo-data", platforms: %i[windows jruby]
 gem "bootsnap", require: false
 
 # 图片存储：本地默认写 public/uploads；上线把 UPLOAD_DRIVER 设为 s3 时需要这把钥匙
-# gem "aws-sdk-s3", require: false
+# 对象存储：UPLOAD_DRIVER=s3 时才加载（见 app/services/upload_storage.rb）
+gem "aws-sdk-s3", require: false
 
 group :development, :test do
   gem "debug", platforms: %i[mri windows], require: "debug/prelude"
