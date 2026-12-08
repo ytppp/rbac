@@ -4,6 +4,8 @@ module Api
     class CommentsController < BaseController
       skip_before_action :authenticate_user!, only: %i[index]
       before_action :optional_authenticate_user!, only: %i[index]
+      # 评论列表公开只读：匿名请求允许短缓存，登录用户带点赞状态不共享缓存
+      before_action :set_cache_headers, only: :index
 
       # GET /api/v1/notes/:note_id/comments
       # 返回顶层评论（分页）+ 每条的楼中楼回复
@@ -88,6 +90,16 @@ module Api
         current_user.comment_likes.where(comment: comment).destroy_all
 
         render json: { liked: false, likes: comment.reload.likes_count }
+      end
+
+      private
+
+      def set_cache_headers
+        response.headers['Cache-Control'] = if current_user
+          'private, no-store'
+        else
+          'public, max-age=30, stale-while-revalidate=60, stale-if-error=300'
+        end
       end
     end
   end

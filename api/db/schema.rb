@@ -10,8 +10,9 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_08_000002) do
   # These are extensions that must be enabled in order to support this database
+  enable_extension "pg_trgm"
   enable_extension "plpgsql"
 
   create_table "admin_audit_logs", force: :cascade do |t|
@@ -24,6 +25,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.string "ip"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.index ["action", "created_at"], name: "index_admin_audit_logs_on_action_created"
     t.index ["created_at"], name: "index_admin_audit_logs_on_created_at"
     t.index ["target_type", "target_id"], name: "index_admin_audit_logs_on_target_type_and_target_id"
     t.index ["user_id"], name: "index_admin_audit_logs_on_user_id"
@@ -72,7 +74,9 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["note_id", "created_at"], name: "index_comments_on_note_id_and_created_at"
+    t.index ["note_id", "parent_id", "likes_count", "created_at"], name: "index_comments_on_note_parent_likes"
     t.index ["note_id"], name: "index_comments_on_note_id"
+    t.index ["parent_id", "created_at", "id"], name: "index_comments_on_parent_created"
     t.index ["parent_id"], name: "index_comments_on_parent_id"
     t.index ["user_id"], name: "index_comments_on_user_id"
   end
@@ -120,6 +124,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["note_id"], name: "index_note_favorites_on_note_id"
+    t.index ["user_id", "created_at"], name: "index_note_favorites_on_user_created"
     t.index ["user_id", "note_id"], name: "index_note_favorites_on_user_id_and_note_id", unique: true
     t.index ["user_id"], name: "index_note_favorites_on_user_id"
   end
@@ -130,6 +135,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["note_id"], name: "index_note_likes_on_note_id"
+    t.index ["user_id", "created_at"], name: "index_note_likes_on_user_created"
     t.index ["user_id", "note_id"], name: "index_note_likes_on_user_id_and_note_id", unique: true
   end
 
@@ -177,12 +183,18 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.boolean "pinned", default: false, null: false
     t.boolean "featured", default: false, null: false
     t.datetime "scheduled_at"
+    t.index ["author_name"], name: "index_notes_on_author_name_trgm", opclass: :gin_trgm_ops, using: :gin
     t.index ["channel"], name: "index_notes_on_channel"
+    t.index ["channel"], name: "index_notes_on_channel_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["channel_id", "status"], name: "index_notes_on_channel_status"
     t.index ["channel_id"], name: "index_notes_on_channel_id"
     t.index ["pinned", "recommended"], name: "index_notes_on_pinned_and_recommended"
     t.index ["scheduled_at"], name: "index_notes_on_scheduled_at"
     t.index ["sort"], name: "index_notes_on_sort"
+    t.index ["status", "pinned", "recommended", "sort", "id"], name: "index_notes_on_feed_order", order: { pinned: :desc, recommended: :desc }
     t.index ["status"], name: "index_notes_on_status"
+    t.index ["title"], name: "index_notes_on_title_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["user_id", "status", "sort", "id"], name: "index_notes_on_user_status_sort"
     t.index ["user_id"], name: "index_notes_on_user_id"
   end
 
@@ -200,6 +212,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.bigint "announcement_id"
     t.index ["announcement_id"], name: "index_notifications_on_announcement_id"
     t.index ["note_id"], name: "index_notifications_on_note_id"
+    t.index ["user_id", "created_at"], name: "index_notifications_on_user_created"
     t.index ["user_id", "read_at"], name: "index_notifications_on_user_id_and_read_at"
     t.index ["user_id"], name: "index_notifications_on_user_id"
   end
@@ -234,8 +247,10 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.bigint "comment_id"
     t.index ["comment_id", "user_id"], name: "index_reports_on_comment_id_and_user_id", unique: true
     t.index ["comment_id"], name: "index_reports_on_comment_id"
+    t.index ["created_at"], name: "index_reports_on_created_at"
     t.index ["note_id", "user_id"], name: "index_reports_on_note_only", unique: true, where: "(comment_id IS NULL)"
     t.index ["note_id"], name: "index_reports_on_note_id"
+    t.index ["status", "created_at"], name: "index_reports_on_status_created"
     t.index ["status"], name: "index_reports_on_status"
     t.index ["user_id"], name: "index_reports_on_user_id"
   end
@@ -304,6 +319,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_11_27_000010) do
     t.datetime "banned_until"
     t.string "mute_reason"
     t.datetime "muted_until"
+    t.integer "token_version", default: 0, null: false
     t.index "lower((email)::text)", name: "index_users_on_lower_email", unique: true
     t.index ["banned_until"], name: "index_users_on_banned_until"
     t.index ["muted_until"], name: "index_users_on_muted_until"

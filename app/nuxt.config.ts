@@ -28,11 +28,16 @@ export default defineNuxtConfig({
     '@pinia/nuxt',
     '@element-plus/nuxt',
   ],
-  // SSR 缓存：explore 详情页是内容型页面，60 秒内直接复用缓存，过期后台异步重建（SWR）。
+  // SSR 缓存：内容型页面用 SWR，过期后先返回旧页面再后台重建，降低首屏 RT。
   // 个人收藏状态不参与服务端渲染，由客户端补水后补拉，避免缓存串号。
+  // 静态合规页变化极少，用更长的 SWR 周期。
   routeRules: {
     '/explore/**': { swr: 60 },
     '/en/explore/**': { swr: 60 },
+    '/privacy': { swr: 3600 },
+    '/terms': { swr: 3600 },
+    '/en/privacy': { swr: 3600 },
+    '/en/terms': { swr: 3600 },
   },
   // routeRules: {
   //   '/': {

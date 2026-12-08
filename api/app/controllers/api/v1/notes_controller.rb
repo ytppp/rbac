@@ -98,10 +98,15 @@ module Api
         @note = Note.published.in_enabled_channels.find(params[:id])
       end
 
-      # 未登录的公开请求可以被浏览器 / CDN / 代理缓存 60 秒；
+      # 未登录的公开请求可以被浏览器 / CDN / 代理缓存：
+      # 30 秒内直接复用，过期后先返回旧内容再后台刷新（SWR），源站故障时最多兜底 5 分钟。
       # 登录用户看到的是个性化内容（带 liked/favorited），标记 private 不共享。
       def set_cache_headers
-        response.headers['Cache-Control'] = current_user ? 'private, no-store' : 'public, max-age=60'
+        response.headers['Cache-Control'] = if current_user
+          'private, no-store'
+        else
+          'public, max-age=30, stale-while-revalidate=60, stale-if-error=300'
+        end
       end
     end
   end
