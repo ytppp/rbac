@@ -5,7 +5,11 @@
     <card :border="true" rounded shadow="never" class="site-panel" body-class="!p-14px">
       <p class="travel-eyebrow m-0 mb-2">TRAVEL NOTES</p>
       <div v-for="(row, i) in linkRows" :key="i" class="flex flex-wrap gap-x-4 gap-y-1 leading-[20px]">
-        <el-link v-for="item in row" :key="item" class="site-link" underline="never">{{ item }}</el-link>
+        <template v-for="item in row" :key="item.label">
+          <!-- 有落地页的（用户协议 / 隐私政策）走站内路由，其余暂为占位文本 -->
+          <NuxtLink v-if="item.to" :to="localePath(item.to)" class="site-link">{{ item.label }}</NuxtLink>
+          <el-link v-else class="site-link" underline="never">{{ item.label }}</el-link>
+        </template>
       </div>
     </card>
 
@@ -25,11 +29,17 @@
 
 <script setup lang="ts">
 const { t } = useI18n()
+const localePath = useLocalePath()
 
 /** 备案号、联系方式等都是占位内容，上线前替换成真实信息 */
-const linkRows = computed(() => [
-  [t('site.linkAgreement'), t('site.linkLicense'), t('site.linkPrivacy'), t('site.linkAbout')],
-  [t('site.linkGuide'), t('site.linkFriends'), t('site.linkMore')],
+const linkRows = computed<Array<Array<{ label: string; to?: string }>>>(() => [
+  [
+    { label: t('site.linkAgreement'), to: '/terms' },
+    { label: t('site.linkLicense') },
+    { label: t('site.linkPrivacy'), to: '/privacy' },
+    { label: t('site.linkAbout') },
+  ],
+  [t('site.linkGuide'), t('site.linkFriends'), t('site.linkMore')].map((label) => ({ label })),
 ])
 </script>
 
@@ -43,6 +53,7 @@ const linkRows = computed(() => [
 .site-link {
   font-size: 12px;
   color: var(--c-ink-2);
+  text-decoration: none;
 }
 .site-link:hover {
   color: var(--el-color-primary);

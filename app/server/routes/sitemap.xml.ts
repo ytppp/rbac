@@ -2,7 +2,8 @@
 export default defineEventHandler(async (event) => {
   const config = useRuntimeConfig()
   const siteBase = String(config.public.siteBase || '').replace(/\/+$/, '')
-  const apiBase = String(config.public.apiBase || '')
+  // 服务端拉数据要走容器内网地址，public.apiBase 是给浏览器用的
+  const apiBase = String(config.apiServerBase || config.public.apiBase || '')
 
   let ids: number[] = []
   try {
@@ -16,7 +17,13 @@ export default defineEventHandler(async (event) => {
     ids = []
   }
 
-  const urls = [`${siteBase}/`, ...ids.map((id) => `${siteBase}/explore/${id}`)]
+  // 合规页是固定入口，和首页一起放进来
+  const urls = [
+    `${siteBase}/`,
+    `${siteBase}/terms`,
+    `${siteBase}/privacy`,
+    ...ids.map((id) => `${siteBase}/explore/${id}`),
+  ]
   const body = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((url) => `  <url><loc>${url}</loc></url>`).join('\n')}

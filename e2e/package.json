@@ -1,0 +1,14 @@
+{
+  "name": "tracemark-e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "关键链路端到端测试（社区端页面 + 内容发布/审核/封禁）",
+  "scripts": {
+    "test": "playwright test",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.56.0"
+  }
+}

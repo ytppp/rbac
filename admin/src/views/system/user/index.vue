@@ -625,7 +625,11 @@ function handleRowCommand(row: UserInfo, command: string) {
     return
   }
   if (command === 'mute') {
-    row.muted ? handleUnmute(row) : openMute(row)
+    if (row.muted) {
+      handleUnmute(row)
+    } else {
+      openMute(row)
+    }
     return
   }
   if (command === 'reset') {

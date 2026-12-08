@@ -28,7 +28,7 @@ function resolveView(component?: string | null) {
 }
 
 function routeName(menu: MenuItem) {
-  return `Menu_${menu.code.replace(/[:\-]/g, '_')}`
+  return `Menu_${menu.code.replace(/[:-]/g, '_')}`
 }
 
 /** 拼接父路径与子路径 */

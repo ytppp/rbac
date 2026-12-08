@@ -183,7 +183,157 @@
     "passwordMin": "Password must be at least 6 characters",
     "nameRequired": "Please enter a nickname",
     "confirmRequired": "Please enter the password again",
-    "confirmMismatch": "The two passwords do not match"
+    "confirmMismatch": "The two passwords do not match",
+    "forgotPassword": "Forgot password?",
+    "forgotEyebrow": "RESET PASSWORD",
+    "forgotTitle": "Recover your password",
+    "forgotDesc": "Enter your registered email and we will send you a reset link",
+    "forgotSubmit": "Send reset email",
+    "forgotSubmitting": "Sending…",
+    "forgotSent": "If this email is registered, the reset email will arrive within a few minutes. Please check your inbox and spam folder",
+    "forgotFailed": "Failed to send. Please try again later.",
+    "backToLogin": "Back to login",
+    "resetEyebrow": "NEW PASSWORD",
+    "resetTitle": "Set a new password",
+    "resetDesc": "After resetting, please log in again with your new password",
+    "resetSubmit": "Reset password",
+    "resetSubmitting": "Submitting…",
+    "resetSuccess": "Password reset. Please log in with your new password.",
+    "resetFailed": "Reset failed. Please try again later.",
+    "resetInvalid": "This reset link has expired. Please request a new reset email."
+  },
+  "legal": {
+    "eyebrow": "LEGAL",
+    "updatedAt": "Last updated: {date}",
+    "back": "Back to Tracemark",
+    "privacy": {
+      "title": "Privacy Policy",
+      "date": "December 8, 2026",
+      "intro": "Tracemark (\"we\") takes the protection of your personal information seriously. This policy explains what information we collect when you use the community, how we use and protect it, and the rights you have. Please read it carefully before using the service.",
+      "sections": [
+        {
+          "heading": "1. Information we collect",
+          "paragraphs": [
+            "Account information: the nickname and email you provide at registration, plus a password hash generated during login (we never store plain-text passwords).",
+            "Content information: travel notes, photos, route maps, comments, likes, favorites and report records you create.",
+            "Device and logs: IP address, browser type, access time and other log data necessary to keep the service stable."
+          ]
+        },
+        {
+          "heading": "2. How we use information",
+          "paragraphs": [
+            "To authenticate you, display the content you publish, and send in-app notifications about comments and review results.",
+            "To review content, control risk and audit security, preventing spam, infringement and malicious behavior.",
+            "To measure site health and improve the product. Aggregated statistics are not used to identify you."
+          ]
+        },
+        {
+          "heading": "3. Cookies and local storage",
+          "paragraphs": [
+            "We use cookies to keep you signed in and to remember your language and theme preferences.",
+            "You can clear or disable cookies in your browser, but you will need to log in again."
+          ]
+        },
+        {
+          "heading": "4. Sharing and disclosure",
+          "paragraphs": [
+            "We do not sell or share your personal information with third parties, except as required by law or by judicial or regulatory authorities.",
+            "When using third-party services such as cloud storage and email, we share only the minimum information needed and require them to keep it confidential."
+          ]
+        },
+        {
+          "heading": "5. Data security",
+          "paragraphs": [
+            "We protect your information with encrypted transport, access control and least privilege, and keep audit logs for sensitive operations.",
+            "If a security incident occurs, we will notify you of its scope and our response as required by law."
+          ]
+        },
+        {
+          "heading": "6. Your rights",
+          "paragraphs": [
+            "You can view and update your nickname and avatar in your profile, and delete the content you published.",
+            "To access, correct or delete other personal information, or to close your account, please contact us."
+          ]
+        },
+        {
+          "heading": "7. Protection of minors",
+          "paragraphs": [
+            "If you are under 14, please use the service with the consent and guidance of a guardian.",
+            "We do not knowingly collect sensitive personal information from minors and will handle any such information in accordance with the law."
+          ]
+        },
+        {
+          "heading": "8. Updates and contact",
+          "paragraphs": [
+            "This policy may be updated as the service evolves. Material changes will be announced on the site.",
+            "If you have questions, please reach us via the contact email in the site footer."
+          ]
+        }
+      ]
+    },
+    "terms": {
+      "title": "User Agreement",
+      "date": "December 8, 2026",
+      "intro": "Welcome to Tracemark. This agreement governs your use of the community service. By registering, logging in or continuing to use the service, you confirm that you have read and accepted this agreement.",
+      "sections": [
+        {
+          "heading": "1. The service",
+          "paragraphs": [
+            "Tracemark is a travel content community offering note publishing, route maps, photo albums and comments.",
+            "We may adjust features as needed and will announce important changes in advance."
+          ]
+        },
+        {
+          "heading": "2. Accounts and security",
+          "paragraphs": [
+            "You must register with a valid email and keep your account and password safe. Accounts may not be lent or sold.",
+            "You are responsible for losses caused by your own negligence. If you notice anything unusual, change your password and contact us promptly."
+          ]
+        },
+        {
+          "heading": "3. Content rules",
+          "paragraphs": [
+            "Content you publish must be lawful and must not contain illegal information, infringe others' rights, mislead, or constitute spam.",
+            "You must own the rights to the photos and text you upload. Quoting others' work requires attribution and permission."
+          ]
+        },
+        {
+          "heading": "4. Intellectual property",
+          "paragraphs": [
+            "You retain copyright in your content. For the purpose of displaying and distributing it, you grant us the right to show it on the site and related channels.",
+            "The site's interface, marks and code belong to us and may not be used without permission."
+          ]
+        },
+        {
+          "heading": "5. Review and enforcement",
+          "paragraphs": [
+            "To keep the community healthy, we review content and may reject, take down or restrict violating content.",
+            "If you disagree with a decision, you may appeal via reporting or the contact email."
+          ]
+        },
+        {
+          "heading": "6. Changes and termination",
+          "paragraphs": [
+            "You may stop using the service at any time. We may suspend or terminate all or part of the service when necessary.",
+            "If you seriously breach this agreement, we may restrict or ban your account and reserve the right to pursue liability."
+          ]
+        },
+        {
+          "heading": "7. Disclaimer",
+          "paragraphs": [
+            "Content posted by users represents their personal views and does not reflect our position or advice.",
+            "We will try to restore service interrupted by force majeure, network failures or third-party outages, but we do not assume liability beyond what the law requires."
+          ]
+        },
+        {
+          "heading": "8. Updates and contact",
+          "paragraphs": [
+            "This agreement may be updated as the service evolves and will be published on the site. Continued use constitutes acceptance.",
+            "If you have questions, please reach us via the contact email in the site footer."
+          ]
+        }
+      ]
+    }
   },
   "profile": {
     "notes": "My posts",

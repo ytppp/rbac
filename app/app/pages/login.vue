@@ -31,6 +31,11 @@
         />
       </el-form-item>
 
+      <!-- 找回密码入口：忘记口令时走邮件重置 -->
+      <p class="forgot-link">
+        <NuxtLink :to="forgotLink">{{ $t('auth.forgotPassword') }}</NuxtLink>
+      </p>
+
       <el-alert v-if="error" :title="error" type="error" :closable="false" show-icon class="mb-14px" />
 
       <el-button type="primary" round class="submit-btn" native-type="submit" :loading="submitting">
@@ -71,6 +76,9 @@ const registerLink = computed(() =>
   }),
 )
 
+/** 忘记密码页链接 */
+const forgotLink = computed(() => localePath('/forgot-password'))
+
 const rules = computed<FormRules>(() => ({
   email: [
     { required: true, message: t('auth.emailRequired'), trigger: 'blur' },
@@ -101,3 +109,19 @@ async function handleSubmit() {
   }
 }
 </script>
+
+<style scoped>
+/* 忘记密码：靠右的小号文字链接，避免和主按钮抢视觉 */
+.forgot-link {
+  margin: -6px 0 14px;
+  font-size: 12px;
+  text-align: right;
+}
+.forgot-link a {
+  color: var(--c-ink-3);
+  text-decoration: none;
+}
+.forgot-link a:hover {
+  color: var(--el-color-primary);
+}
+</style>
