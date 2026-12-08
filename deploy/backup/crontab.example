@@ -1,0 +1,7 @@
+# 每日备份定时任务示例（宿主机 crontab -e 粘贴，路径按实际部署目录调整）
+#
+# 每天 03:15 备份数据库，日志按月切割
+15 3 * * * cd /opt/tracemark && BACKUP_KEEP_DAYS=7 ./deploy/backup/backup.sh >> /var/log/tracemark-backup.log 2>&1
+
+# 每月 1 号 04:00 抽查最近一份备份能否恢复（恢复到临时库，不影响线上）
+0 4 1 * * cd /opt/tracemark && ./deploy/backup/verify.sh >> /var/log/tracemark-backup.log 2>&1

@@ -35,6 +35,9 @@ gem "bootsnap", require: false
 # 对象存储：UPLOAD_DRIVER=s3 时才加载（见 app/services/upload_storage.rb）
 gem "aws-sdk-s3", require: false
 
+# 请求级限流与防撞库（按 IP / 账号维度兜底）
+gem "rack-attack"
+
 group :development, :test do
   gem "debug", platforms: %i[mri windows], require: "debug/prelude"
   gem "dotenv-rails"
