@@ -58,6 +58,10 @@ services:
       - redis-server
       - --appendonly
       - "yes"
+      # 队列与缓存共用同一个实例：禁止淘汰，避免内存吃紧时把待执行任务挤掉
+      # （缓存条目自带 TTL，不依赖 eviction）
+      - --maxmemory-policy
+      - noeviction
       - --requirepass
       - ${REDIS_PASSWORD}
     volumes:

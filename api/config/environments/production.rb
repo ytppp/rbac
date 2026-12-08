@@ -7,7 +7,29 @@ Rails.application.configure do
 
   config.consider_all_requests_local = false
   config.action_controller.perform_caching = true
-  config.cache_store = :memory_store
+
+  # 缓存走 Redis：限流计数（Rack::Attack / throttle!）与页面缓存要跨进程、跨重启一致。
+  # 没配 REDIS_URL 时退回进程内存，仅够单进程使用。
+  # 注意：Rails 7.1 内置连接池的调用方式与 connection_pool 3.x 不兼容（Sidekiq 8 又强制 3.x），
+  # 所以这里自建连接池，并用 pool: false 让 Rails 跳过内置池。
+  if ENV["REDIS_URL"].present?
+    require "connection_pool"
+    require "redis"
+
+    cache_pool = ConnectionPool.new(
+      size: ENV.fetch("RAILS_MAX_THREADS", 5).to_i + 1,
+      timeout: 1
+    ) { Redis.new(url: ENV["REDIS_URL"], connect_timeout: 1, read_timeout: 1, write_timeout: 1) }
+
+    config.cache_store = :redis_cache_store, {
+      pool: false,
+      redis: cache_pool,
+      namespace: "tracemark:cache",
+      expires_in: 1.day
+    }
+  else
+    config.cache_store = :memory_store
+  end
 
   # public/uploads 由 nginx 反代 /uploads 交给 Rails 返回，默认开启；
   # 图片切到 CDN 或独立静态服务后可显式设置 RAILS_SERVE_STATIC_FILES=false 关掉
