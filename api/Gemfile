@@ -38,6 +38,11 @@ gem "aws-sdk-s3", require: false
 # 请求级限流与防撞库（按 IP / 账号维度兜底）
 gem "rack-attack"
 
+# 错误与性能上报：未配置 SENTRY_DSN 时不外发
+gem "sentry-rails"
+gem "sentry-ruby"
+gem "sentry-sidekiq"
+
 group :development, :test do
   gem "debug", platforms: %i[mri windows], require: "debug/prelude"
   gem "dotenv-rails"

@@ -128,7 +128,8 @@ services:
       SKIP_DB_PREPARE: "1"
     volumes:
       - uploads_data:/app/public/uploads
-    command: ["bundle", "exec", "sidekiq", "-c", "${SIDEKIQ_CONCURRENCY:-5}", "-q", "default:5"]
+    # 队列权重分隔符是逗号（-q QUEUE[,WEIGHT]），冒号写法在 Sidekiq 8 会解析成错误队列名
+    command: ["bundle", "exec", "sidekiq", "-c", "${SIDEKIQ_CONCURRENCY:-5}", "-q", "default"]
     depends_on:
       db:
         condition: service_healthy

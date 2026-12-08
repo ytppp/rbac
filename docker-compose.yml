@@ -58,7 +58,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_started
-    command: ["bundle", "exec", "sidekiq", "-q", "default:5"]
+    # 注意：Sidekiq 8 的队列权重分隔符是逗号（-q QUEUE[,WEIGHT]），
+    # 写成 default:5 会被当成名为 "default:5" 的队列，导致任务永远不被消费
+    command: ["bundle", "exec", "sidekiq", "-q", "default"]
 
   api:
     build:

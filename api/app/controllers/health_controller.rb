@@ -1,9 +1,8 @@
-# 容器健康检查：只验证进程存活与数据库连接，不做鉴权。
+# 容器健康检查：验证数据库、Redis 与 Sidekiq 队列，不做鉴权。
+# 任一依赖异常返回 503，交给 docker healthcheck / Uptime 告警。
 class HealthController < ActionController::API
   def show
-    ActiveRecord::Base.connection.execute("SELECT 1")
-    render json: { status: "ok" }
-  rescue StandardError => e
-    render json: { status: "error", error: e.class.name }, status: :service_unavailable
+    result = HealthCheck.new.call
+    render json: result, status: result[:status] == "ok" ? :ok : :service_unavailable
   end
 end
