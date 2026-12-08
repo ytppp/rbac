@@ -9,7 +9,9 @@ Rails.application.configure do
   config.action_controller.perform_caching = true
   config.cache_store = :memory_store
 
-  config.public_file_server.enabled = ENV["RAILS_SERVE_STATIC_FILES"].present?
+  # public/uploads 由 nginx 反代 /uploads 交给 Rails 返回，默认开启；
+  # 图片切到 CDN 或独立静态服务后可显式设置 RAILS_SERVE_STATIC_FILES=false 关掉
+  config.public_file_server.enabled = ENV.fetch("RAILS_SERVE_STATIC_FILES", "true") == "true"
 
   config.action_mailer.perform_caching = false
   config.action_mailer.default_url_options = { host: ENV.fetch("APP_HOST", "localhost") }

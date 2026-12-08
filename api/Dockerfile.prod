@@ -3,6 +3,7 @@
 
 FROM ruby:3.3-slim
 
+# 本地图片经 nginx 反代 /uploads 由 Rails 直接返回，静态文件服务保持开启
 ENV LANG=C.UTF-8 \
     TZ=Asia/Shanghai \
     RAILS_ENV=production \
@@ -10,7 +11,7 @@ ENV LANG=C.UTF-8 \
     BUNDLE_JOBS=4 \
     BUNDLE_RETRY=3 \
     RAILS_LOG_TO_STDOUT=true \
-    RAILS_SERVE_STATIC_FILES=false
+    RAILS_SERVE_STATIC_FILES=true
 
 # libpq-dev / build-essential 编译 pg 原生扩展；postgresql-client 提供 pg_isready
 RUN apt-get update -qq && \
@@ -33,6 +34,15 @@ COPY . .
 # 启动脚本放到 /usr/local/bin，避免被运行时挂载覆盖
 COPY docker/entrypoint.prod.sh /usr/local/bin/entrypoint.prod.sh
 RUN chmod +x /usr/local/bin/entrypoint.prod.sh
+
+# 非 root 运行（与 app/admin 镜像保持一致）：tmp / log / uploads 需要可写
+RUN groupadd --system app \
+    && useradd --system --gid app --home-dir /app app \
+    && mkdir -p /app/tmp /app/log /app/public/uploads \
+    && chown -R app:app /app
+
+USER app
+ENV HOME=/app
 
 EXPOSE 3000
 
