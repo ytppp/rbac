@@ -124,7 +124,13 @@ Rails.application.routes.draw do
         get "exports/notes", to: "exports#notes"
         get "exports/reports", to: "exports#reports"
         # 内容详情页的多图上传 / 素材库
-        resources :note_images, only: %i[index create]
+        resources :note_images, only: %i[index create] do
+          collection do
+            # 直传：先申请预签名地址，上传完成后 confirm 登记素材
+            post :presign
+            post :confirm
+          end
+        end
         # 批量删除素材：跳过被引用项
         delete "note_images/batch", to: "note_images#batch"
         # 删除素材：DELETE /api/v1/admin/note_images?id=... 或 ?url=...

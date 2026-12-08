@@ -55,6 +55,70 @@ module Api
           render json: { url: url }, status: :created
         end
 
+        # POST /api/v1/admin/note_images/presign —— 申请直传地址
+        # 本地存储模式没有直传能力，返回 enabled=false，前端回退到服务端中转上传。
+        def presign
+          authorize_any!("content:note:create", "content:note:update", "content:media:list")
+          return render json: { enabled: false } unless UploadStorage.s3?
+
+          content_type = params[:content_type].to_s
+          return render_error(:unprocessable_content, "仅支持 PNG / JPEG / WebP 图片") unless UploadStorage::MIME_TYPES.value?(content_type)
+
+          byte_size = params[:byte_size].to_i
+          return render_error(:unprocessable_content, "图片大小不能超过 5MB") if byte_size <= 0 || byte_size > MAX_SIZE
+
+          extension = UploadStorage::MIME_TYPES.key(content_type)
+          key = "notes/#{SecureRandom.uuid}.#{extension}"
+          result = UploadStorage.presign_put(key: key, content_type: content_type)
+
+          render json: {
+            enabled: true,
+            upload_url: result[:upload_url],
+            headers: result[:headers],
+            public_url: UploadStorage.public_url(key),
+            expires_in: UploadStorage::PRESIGN_EXPIRES_IN
+          }
+        end
+
+        # POST /api/v1/admin/note_images/confirm —— 直传完成后登记素材
+        # 以对象存储里的真实元数据为准（类型 / 大小），避免只凭前端声明写库。
+        def confirm
+          authorize_any!("content:note:create", "content:note:update", "content:media:list")
+
+          url = params[:url].to_s
+          key = UploadStorage.s3? ? UploadStorage.key_from_url(url) : nil
+          return render_error(:unprocessable_content, "图片地址不合法") if key.blank? || !key.start_with?("notes/")
+
+          object = UploadStorage.head(url)
+          return render_error(:unprocessable_content, "图片尚未上传完成，请重试") if object.nil?
+
+          object_size = object.content_length.to_i
+          if object_size > MAX_SIZE
+            UploadStorage.delete(url)
+            return render_error(:unprocessable_content, "图片大小不能超过 5MB")
+          end
+
+          unless UploadStorage::MIME_TYPES.value?(object.content_type.to_s)
+            UploadStorage.delete(url)
+            return render_error(:unprocessable_content, "仅支持 PNG / JPEG / WebP 图片")
+          end
+
+          asset = MediaAsset.find_or_initialize_by(url: url)
+          asset.assign_attributes(
+            storage_key: key,
+            filename: params[:filename].presence || File.basename(key),
+            content_type: object.content_type,
+            byte_size: object_size,
+            width: params[:width].presence&.to_i,
+            height: params[:height].presence&.to_i,
+            scope: "notes",
+            uploader: current_user
+          )
+          asset.save!
+
+          render json: { id: asset.id, url: asset.url }, status: :created
+        end
+
         # DELETE /api/v1/admin/note_images?id=... 或 ?url=... —— 删除素材
         def destroy
           authorize!("content:media:delete")

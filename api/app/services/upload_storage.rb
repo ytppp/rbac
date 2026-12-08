@@ -16,6 +16,9 @@ class UploadStorage
   # 文件名是 uuid，内容不会变，可以让 CDN/浏览器长期缓存
   CACHE_CONTROL = "public, max-age=31536000, immutable".freeze
 
+  # 直传签名有效期：10 分钟足够前端压缩完再上传
+  PRESIGN_EXPIRES_IN = 600
+
   class << self
     # 读取文件头判断真实类型，返回扩展名；不是受支持的图片返回 nil
     def image_extension(io)
@@ -49,8 +52,89 @@ class UploadStorage
       ENV.fetch("UPLOAD_DRIVER", "local")
     end
 
+    def s3?
+      driver == "s3"
+    end
+
     def public_base
       ENV.fetch("PUBLIC_UPLOAD_BASE", ENV.fetch("PUBLIC_API_ORIGIN", "http://localhost:3000")).sub(%r{/+\z}, "")
+    end
+
+    # 对象在桶里的公开地址
+    def public_url(key)
+      "#{s3_public_base}/#{key}"
+    end
+
+    # 从公开地址反解对象 key；不是本站桶的地址返回 nil
+    def key_from_url(url)
+      prefix = "#{s3_public_base}/"
+      value = url.to_s
+      return nil unless value.start_with?(prefix)
+
+      value.delete_prefix(prefix).presence
+    end
+
+    # 直传签名：返回浏览器直接 PUT 的地址与必须携带的请求头。
+    # 大小不在签名里约束（S3 兼容实现差异大），由 confirm 阶段用 head 校验。
+    def presign_put(key:, content_type:)
+      raise "当前存储驱动不支持直传" unless s3?
+
+      headers = { "Content-Type" => content_type, "Cache-Control" => CACHE_CONTROL }
+      params = {
+        bucket: ENV.fetch("S3_BUCKET"),
+        key: key,
+        content_type: content_type,
+        cache_control: CACHE_CONTROL,
+        expires_in: PRESIGN_EXPIRES_IN
+      }
+      params[:acl] = ENV["S3_ACL"] if ENV["S3_ACL"].present?
+
+      { upload_url: s3_client.presigned_url(:put_object, **params), headers: headers }
+    end
+
+    # 读取对象元数据；对象不存在返回 nil
+    def head(url)
+      key = key_from_url(url)
+      return nil if key.blank?
+
+      s3_client.head_object(bucket: ENV.fetch("S3_BUCKET"), key: key)
+    rescue StandardError
+      nil
+    end
+
+    # 迁移用：把本地文件按指定 key 上传到桶里
+    def upload_path(path, key:)
+      extension = File.extname(path).delete(".").downcase
+      params = {
+        bucket: ENV.fetch("S3_BUCKET"),
+        key: key,
+        body: File.binread(path),
+        content_type: MIME_TYPES.fetch(extension),
+        cache_control: CACHE_CONTROL
+      }
+      params[:acl] = ENV["S3_ACL"] if ENV["S3_ACL"].present?
+
+      s3_client.put_object(**params)
+      public_url(key)
+    end
+
+    # 公开访问域名：优先 CDN，其次按 AWS 默认域名拼
+    def s3_public_base
+      base = ENV["S3_PUBLIC_BASE"].presence ||
+             "https://#{ENV.fetch('S3_BUCKET')}.s3.#{ENV.fetch('S3_REGION', 'ap-east-1')}.amazonaws.com"
+      base.sub(%r{/+\z}, "")
+    end
+
+    # S3 客户端：进程内复用；凭证走 AWS 默认链（环境变量 / 实例角色）
+    def s3_client
+      @s3_client ||= begin
+        require "aws-sdk-s3"
+
+        options = { region: ENV.fetch("S3_REGION", "ap-east-1") }
+        options[:endpoint] = ENV["S3_ENDPOINT"] if ENV["S3_ENDPOINT"].present?
+        options[:force_path_style] = ENV["S3_FORCE_PATH_STYLE"] == "true"
+        Aws::S3::Client.new(**options)
+      end
     end
 
     private
@@ -92,24 +176,6 @@ class UploadStorage
       return if key.blank? || key.match?(%r{\Ahttps?://})
 
       s3_client.delete_object(bucket: ENV.fetch("S3_BUCKET"), key: key)
-    end
-
-    def s3_client
-      @s3_client ||= begin
-        require "aws-sdk-s3"
-
-        options = { region: ENV.fetch("S3_REGION", "ap-east-1") }
-        options[:endpoint] = ENV["S3_ENDPOINT"] if ENV["S3_ENDPOINT"].present?
-        options[:force_path_style] = ENV["S3_FORCE_PATH_STYLE"] == "true"
-        Aws::S3::Client.new(**options)
-      end
-    end
-
-    # 公开访问域名：优先 CDN，其次按 AWS 默认域名拼
-    def s3_public_base
-      base = ENV["S3_PUBLIC_BASE"].presence ||
-             "https://#{ENV.fetch('S3_BUCKET')}.s3.#{ENV.fetch('S3_REGION', 'ap-east-1')}.amazonaws.com"
-      base.sub(%r{/+\z}, "")
     end
   end
 end
