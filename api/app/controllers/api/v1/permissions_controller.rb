@@ -2,7 +2,15 @@
 module Api
   module V1
     class PermissionsController < BaseController
-      before_action :set_permission, only: %i[show update destroy]
+      # 单个权限节点操作的权限码：先校验权限再加载节点，避免无权限时用 404 / 403 差异探测 id
+      ACTION_PERMISSIONS = {
+        "show" => "system:permission:list",
+        "update" => "system:permission:update",
+        "destroy" => "system:permission:delete"
+      }.freeze
+
+      before_action :authorize_action!, only: ACTION_PERMISSIONS.keys
+      before_action :set_permission, only: ACTION_PERMISSIONS.keys
 
       # 默认返回树形结构；flat=true 或带关键字搜索时返回扁平列表
       def index
@@ -31,8 +39,6 @@ module Api
       end
 
       def show
-        authorize!("system:permission:list")
-
         render json: PermissionSerializer.render(@permission)
       end
 
@@ -54,8 +60,6 @@ module Api
       end
 
       def update
-        authorize!("system:permission:update")
-
         before = permission_audit_snapshot(@permission)
         @permission.update!(permission_params)
         write_audit_log(
@@ -71,8 +75,6 @@ module Api
       end
 
       def destroy
-        authorize!("system:permission:delete")
-
         raise ForbiddenError, "请先删除该节点下的子节点" if @permission.children.exists?
         raise ForbiddenError, "该权限已分配给角色，请先在角色中解除关联" if @permission.role_permissions.exists?
 
@@ -90,6 +92,11 @@ module Api
       end
 
       private
+
+      # 权限前置校验：在 set_permission 之前执行，保证无权限时统一 403
+      def authorize_action!
+        authorize!(ACTION_PERMISSIONS.fetch(action_name))
+      end
 
       def set_permission
         @permission = Permission.find(params[:id])

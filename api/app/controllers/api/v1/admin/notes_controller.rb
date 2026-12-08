@@ -10,7 +10,18 @@ module Api
   module V1
     module Admin
       class NotesController < Api::V1::BaseController
-        before_action :set_note, only: %i[update destroy submit withdraw reviews flags]
+        # 单个内容操作的权限码：先校验权限再加载内容，避免无权限时用 404 / 403 差异探测 id
+        ACTION_PERMISSIONS = {
+          "update" => "content:note:update",
+          "destroy" => "content:note:delete",
+          "submit" => "content:note:submit",
+          "withdraw" => "content:note:withdraw",
+          "flags" => "content:note:feature",
+          "reviews" => "content:review:history"
+        }.freeze
+
+        before_action :authorize_action!, only: ACTION_PERMISSIONS.keys
+        before_action :set_note, only: ACTION_PERMISSIONS.keys
 
         def index
           authorize!("content:note:list")
@@ -51,7 +62,6 @@ module Api
         end
 
         def update
-          authorize!("content:note:update")
           # 归属校验：非作者且非审核视角 → 403
           raise ForbiddenError, "无权限修改他人发布的内容" unless editable_by?(@note)
 
@@ -175,7 +185,6 @@ module Api
         end
 
         def destroy
-          authorize!("content:note:delete")
           raise ForbiddenError, "无权限删除他人发布的内容" unless deletable_by?(@note)
 
           target_id = @note.id
@@ -194,7 +203,6 @@ module Api
 
         # POST /admin/notes/:id/submit —— 草稿/驳回 → 待审
         def submit
-          authorize!("content:note:submit")
           raise ForbiddenError, "只能提交自己发布的内容" unless @note.user_id == current_user.id
 
           allowed = %w[draft rejected]
@@ -217,7 +225,6 @@ module Api
 
         # POST /admin/notes/:id/withdraw —— 待审 → 草稿（作者撤回）
         def withdraw
-          authorize!("content:note:withdraw")
           raise ForbiddenError, "只能撤回自己发布的内容" unless @note.user_id == current_user.id
 
           raise ForbiddenError, "只有待审状态才能撤回" unless @note.pending?
@@ -239,8 +246,6 @@ module Api
 
         # PATCH /admin/notes/:id/flags —— 推荐 / 置顶 / 加精
         def flags
-          authorize!("content:note:feature")
-
           updates = params.permit(:pinned, :recommended, :featured).to_h
           raise ActionController::ParameterMissing, :flag if updates.empty?
 
@@ -260,7 +265,6 @@ module Api
 
         # GET /admin/notes/:id/reviews —— 审核历史时间线
         def reviews
-          authorize!("content:review:history")
           # 归属校验：审核视角看全部；作者永远能看自己内容的审核历史——**跟内容当前状态无关**
           # 注意：这里不能用 editable_by?，因为 editable_by 包含了"published/archived 态作者不能编辑"
           # 的规则，而看历史≠编辑
@@ -373,6 +377,11 @@ module Api
         end
 
         private
+
+        # 权限前置校验：在 set_note 之前执行，保证无权限时统一 403
+        def authorize_action!
+          authorize!(ACTION_PERMISSIONS.fetch(action_name))
+        end
 
         def set_note
           @note = Note.find(params[:id])

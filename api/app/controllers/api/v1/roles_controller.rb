@@ -2,7 +2,15 @@
 module Api
   module V1
     class RolesController < BaseController
-      before_action :set_role, only: %i[show update destroy]
+      # 单个角色操作的权限码：先校验权限再加载角色，避免无权限时用 404 / 403 差异探测 id
+      ACTION_PERMISSIONS = {
+        "show" => "system:role:list",
+        "update" => "system:role:update",
+        "destroy" => "system:role:delete"
+      }.freeze
+
+      before_action :authorize_action!, only: ACTION_PERMISSIONS.keys
+      before_action :set_role, only: ACTION_PERMISSIONS.keys
 
       def index
         authorize!("system:role:list")
@@ -34,8 +42,6 @@ module Api
       end
 
       def show
-        authorize!("system:role:list")
-
         render json: RoleSerializer.render(@role, user_count: @role.users.count)
       end
 
@@ -61,8 +67,6 @@ module Api
       end
 
       def update
-        authorize!("system:role:update")
-
         # 内置角色不允许修改 code
         raise ForbiddenError, "内置角色不允许修改编码" if @role.code_locked? && role_params[:code].present? &&
                                                         role_params[:code] != @role.code
@@ -87,8 +91,6 @@ module Api
       end
 
       def destroy
-        authorize!("system:role:delete")
-
         raise ForbiddenError, "内置角色不允许删除" if @role.code_locked?
         raise ForbiddenError, "该角色下仍有用户，请先解除关联" if @role.user_roles.exists?
 
@@ -106,6 +108,11 @@ module Api
       end
 
       private
+
+      # 权限前置校验：在 set_role 之前执行，保证无权限时统一 403
+      def authorize_action!
+        authorize!(ACTION_PERMISSIONS.fetch(action_name))
+      end
 
       def set_role
         @role = Role.find(params[:id])

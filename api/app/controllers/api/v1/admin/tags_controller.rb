@@ -3,7 +3,14 @@ module Api
     module Admin
       # 标签维护：用户发布内容时可以创建标签，管理员在这里统一改名 / 排序 / 删除
       class TagsController < Api::V1::BaseController
-        before_action :set_tag, only: %i[update destroy]
+        # 先校验权限再加载标签，避免无权限时通过 404 / 403 差异探测 id
+        ACTION_PERMISSIONS = {
+          "update" => "content:tag:update",
+          "destroy" => "content:tag:delete"
+        }.freeze
+
+        before_action :authorize_action!, only: ACTION_PERMISSIONS.keys
+        before_action :set_tag, only: ACTION_PERMISSIONS.keys
 
         def index
           authorize!("content:tag:list")
@@ -36,8 +43,6 @@ module Api
         end
 
         def update
-          authorize!("content:tag:update")
-
           before = tag_audit_snapshot(@tag)
           @tag.update!(
             name: params[:name].presence || @tag.name,
@@ -55,8 +60,6 @@ module Api
         end
 
         def destroy
-          authorize!("content:tag:delete")
-
           before = tag_audit_snapshot(@tag)
           @tag.destroy!
           write_audit_log(
@@ -70,6 +73,11 @@ module Api
         end
 
         private
+
+        # 权限前置校验：在 set_tag 之前执行，保证无权限时统一 403
+        def authorize_action!
+          authorize!(ACTION_PERMISSIONS.fetch(action_name))
+        end
 
         def set_tag
           @tag = Tag.find(params[:id])

@@ -7,7 +7,15 @@ module Api
         # 待审超时阈值（小时）：超过即在前端高亮提醒
         SLA_HOURS = ENV.fetch("REVIEW_SLA_HOURS", 24).to_i
 
-        before_action :set_note, only: %i[show approve reject]
+        # 单个内容操作的权限码：先校验权限再加载记录，避免用 404 / 403 差异探测 id
+        ACTION_PERMISSIONS = {
+          "show" => "content:review:list",
+          "approve" => "content:review:approve",
+          "reject" => "content:review:reject"
+        }.freeze
+
+        before_action :authorize_action!, only: ACTION_PERMISSIONS.keys
+        before_action :set_note, only: ACTION_PERMISSIONS.keys
 
         def index
           authorize!("content:review:list")
@@ -69,16 +77,12 @@ module Api
 
         # GET /admin/reviews/:id —— 审核详情：返回正文、分段图片等完整内容
         def show
-          authorize!("content:review:list")
-
           render json: NoteSerializer.render_admin(@note)
         end
 
         # POST /admin/reviews/:id/approve —— 审核通过
         # 可选 scheduled_at：传未来时间则进入「已排期」，到点由 NotePublishJob 自动发布。
         def approve
-          authorize!("content:review:approve")
-
           raise ForbiddenError, "只有待审状态才能通过" unless @note.pending?
 
           scheduled_time = parse_scheduled_at(params[:scheduled_at])
@@ -120,8 +124,6 @@ module Api
 
         # POST /admin/reviews/:id/reject —— 审核驳回，必须带 reason
         def reject
-          authorize!("content:review:reject")
-
           raise ForbiddenError, "只有待审状态才能驳回" unless @note.pending?
           reason = params[:reason].to_s.strip
           raise ActionController::ParameterMissing, :reason if reason.blank?
@@ -215,6 +217,11 @@ module Api
         end
 
         private
+
+        # 权限前置校验：在 set_note 之前执行，保证无权限时统一 403
+        def authorize_action!
+          authorize!(ACTION_PERMISSIONS.fetch(action_name))
+        end
 
         def set_note
           @note = Note.find(params[:id])

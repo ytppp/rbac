@@ -2,7 +2,23 @@
 module Api
   module V1
     class UsersController < BaseController
-      before_action :set_user, only: %i[show update destroy status reset_password profile ban unban mute unmute]
+      # 单个用户操作的权限码：先校验权限再加载记录，
+      # 否则无权限的人可以通过 404 / 403 的差异判断某个 id 是否存在
+      MEMBER_PERMISSIONS = {
+        "show" => "system:user:list",
+        "profile" => "system:user:list",
+        "update" => "system:user:update",
+        "status" => "system:user:update",
+        "ban" => "system:user:update",
+        "unban" => "system:user:update",
+        "mute" => "system:user:update",
+        "unmute" => "system:user:update",
+        "reset_password" => "system:user:update",
+        "destroy" => "system:user:delete"
+      }.freeze
+
+      before_action :authorize_member!, only: MEMBER_PERMISSIONS.keys
+      before_action :set_user, only: MEMBER_PERMISSIONS.keys
       # 超级管理员账号受保护，非超管不得改动其任何信息
       before_action :ensure_target_manageable!, only: %i[update destroy status reset_password ban unban mute unmute]
 
@@ -24,15 +40,11 @@ module Api
       end
 
       def show
-        authorize!("system:user:list")
-
         render json: UserSerializer.render(@user)
       end
 
       # GET /api/v1/users/:id/profile —— 用户详情：发布、评论、被举报、登录记录
       def profile
-        authorize!("system:user:list")
-
         notes = @user.notes.order(created_at: :desc)
         comments = @user.comments.includes(:note).order(created_at: :desc)
         reports = received_reports(notes, comments)
@@ -95,8 +107,6 @@ module Api
       end
 
       def update
-        authorize!("system:user:update")
-
         before = user_audit_snapshot(@user)
 
         User.transaction do
@@ -117,8 +127,6 @@ module Api
       end
 
       def destroy
-        authorize!("system:user:delete")
-
         raise ForbiddenError, "不能删除自己" if @user.id == current_user.id
 
         before = user_audit_snapshot(@user)
@@ -136,8 +144,6 @@ module Api
 
       # PATCH /api/v1/users/:id/status
       def status
-        authorize!("system:user:update")
-
         raise ForbiddenError, "不能禁用自己" if @user.id == current_user.id
 
         before_status = @user.status
@@ -163,7 +169,6 @@ module Api
 
       # PATCH /users/:id/ban —— 封禁：原因 + 时长（永久或 N 天）
       def ban
-        authorize!("system:user:update")
         raise ForbiddenError, "不能封禁自己" if @user.id == current_user.id
 
         reason = params[:reason].to_s.strip
@@ -199,7 +204,6 @@ module Api
 
       # PATCH /users/:id/unban —— 手动解封
       def unban
-        authorize!("system:user:update")
         raise ForbiddenError, "不能解封自己" if @user.id == current_user.id
 
         before = user_audit_snapshot(@user)
@@ -224,7 +228,6 @@ module Api
 
       # PATCH /users/:id/mute —— 禁言：只限制评论，不影响登录
       def mute
-        authorize!("system:user:update")
         raise ForbiddenError, "不能禁言自己" if @user.id == current_user.id
 
         reason = params[:reason].to_s.strip
@@ -256,8 +259,6 @@ module Api
 
       # PATCH /users/:id/unmute —— 解除禁言
       def unmute
-        authorize!("system:user:update")
-
         before = user_audit_snapshot(@user)
         @user.update!(mute_reason: nil, muted_until: nil)
         write_audit_log(
@@ -280,7 +281,6 @@ module Api
 
       # PATCH /api/v1/users/:id/password  管理员重置密码
       def reset_password
-        authorize!("system:user:update")
         # 改自己的密码走个人中心（会校验当前密码），此接口供管理员帮他人重置
         raise ForbiddenError, "请到个人中心修改自己的密码" if @user.id == current_user.id
 
@@ -297,6 +297,11 @@ module Api
       end
 
       private
+
+      # 权限前置校验：在 set_user 之前执行，保证无权限时统一 403
+      def authorize_member!
+        authorize!(MEMBER_PERMISSIONS.fetch(action_name))
+      end
 
       def set_user
         @user = User.find(params[:id])
