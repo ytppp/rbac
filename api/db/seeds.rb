@@ -339,24 +339,57 @@ reviewer.permission_ids = Permission.where(
 ).pluck(:id)
 
 # ---------- 账号 ----------
-admin = User.find_or_initialize_by(email: "admin@example.com")
-admin.assign_attributes(name: "超级管理员", status: :enabled)
-# 仅在新建时设密码：密码哈希不可逆，重设会覆盖用户已改过的密码
-admin.password = "Admin@123456" if admin.new_record?
-admin.save!
-admin.role_ids = [super_admin.id] if admin.user_roles.empty?
+# 生产环境不内置默认口令：密码只能由 ADMIN_PASSWORD / MANAGER_PASSWORD 提供，
+# 没提供就跳过创建并提示，避免「上线即带弱口令超管」。
+DEFAULT_ACCOUNTS = [
+  {
+    role: super_admin,
+    name: "超级管理员",
+    email_env: "ADMIN_EMAIL",
+    email_default: "admin@example.com",
+    password_env: "ADMIN_PASSWORD",
+    password_default: "Admin@123456"
+  },
+  {
+    role: user_manager,
+    name: "用户管理员",
+    email_env: "MANAGER_EMAIL",
+    email_default: "manager@example.com",
+    password_env: "MANAGER_PASSWORD",
+    password_default: "Manager@123456"
+  }
+].freeze
 
-manager = User.find_or_initialize_by(email: "manager@example.com")
-manager.assign_attributes(name: "用户管理员", status: :enabled)
-manager.password = "Manager@123456" if manager.new_record?
-manager.save!
-manager.role_ids = [user_manager.id] if manager.user_roles.empty?
+def seed_account(spec)
+  email = ENV.fetch(spec[:email_env]) { spec[:email_default] }
+  # 开发/测试用固定口令方便登录；生产必须显式提供，否则跳过该账号
+  password = ENV[spec[:password_env]].presence ||
+             (Rails.env.production? ? nil : spec[:password_default])
+
+  if password.nil?
+    puts "跳过账号 #{email}：未设置 #{spec[:password_env]}（生产不提供默认口令）"
+    return
+  end
+
+  user = User.find_or_initialize_by(email: email)
+  user.assign_attributes(name: spec[:name], status: :enabled)
+  # 仅在新建时设密码：密码哈希不可逆，重设会覆盖用户已改过的密码
+  user.password = password if user.new_record?
+  user.save!
+  user.role_ids = [ spec[:role].id ] if user.user_roles.empty?
+  puts "账号就绪：#{email}"
+end
+
+DEFAULT_ACCOUNTS.each { |spec| seed_account(spec) }
 
 puts "权限初始化完成：#{Permission.count} 个权限节点 / #{Role.count} 个角色 / #{User.count} 个账号"
-puts "默认账号：admin@example.com / Admin@123456"
-puts "默认账号：manager@example.com / Manager@123456"
 
 # ---------- 内容社区（app 模块）----------
+# 演示内容只在开发/测试灌入；生产要的是干净库，确有需要时显式设置 SEED_DEMO_CONTENT=true
+def demo_content?
+  !Rails.env.production? || ENV["SEED_DEMO_CONTENT"] == "true"
+end
+
 # 封面由文生图服务按提示词生成，可用 IMAGE_API_BASE 覆盖
 note_image_api = ENV.fetch("IMAGE_API_BASE", "https://trae-api-cn.mchost.guru/api/ide/v1/text_to_image")
 
@@ -520,20 +553,24 @@ note_seeds = [
   }
 ]
 
-note_seeds.each_with_index do |seed, index|
-  note = Note.find_or_initialize_by(title: seed[:title])
-  note.assign_attributes(
-    cover_url: "#{note_image_api}?prompt=#{ERB::Util.url_encode(seed[:prompt])}&image_size=#{seed[:size]}",
-    cover_ratio: note_cover_ratios.fetch(seed[:size]),
-    author_name: seed[:author],
-    avatar_color: note_avatar_colors[index % note_avatar_colors.length],
-    likes_count: seed[:likes],
-    channel: seed[:channel],
-    sort: index + 1,
-    # seed 数据一律从 draft 起，超管登录后可在审核模块批量通过
-    status: "draft"
-  )
-  note.save!
+if demo_content?
+  note_seeds.each_with_index do |seed, index|
+    note = Note.find_or_initialize_by(title: seed[:title])
+    note.assign_attributes(
+      cover_url: "#{note_image_api}?prompt=#{ERB::Util.url_encode(seed[:prompt])}&image_size=#{seed[:size]}",
+      cover_ratio: note_cover_ratios.fetch(seed[:size]),
+      author_name: seed[:author],
+      avatar_color: note_avatar_colors[index % note_avatar_colors.length],
+      likes_count: seed[:likes],
+      channel: seed[:channel],
+      sort: index + 1,
+      # seed 数据一律从 draft 起，超管登录后可在审核模块批量通过
+      status: "draft"
+    )
+    note.save!
+  end
+else
+  puts "跳过演示内容：生产环境如需样例数据请设置 SEED_DEMO_CONTENT=true"
 end
 
 # 频道图标与排序：频道由内容自动创建，这里补齐常用的展示配置

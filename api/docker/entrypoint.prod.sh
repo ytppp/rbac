@@ -21,7 +21,7 @@ if [ "${SKIP_DB_PREPARE:-0}" != "1" ]; then
   bundle exec rails db:prepare
 
   if [ "${RUN_SEEDS:-1}" = "1" ]; then
-    echo "==> 写入初始权限、角色与账号（幂等）"
+    echo "==> 写入初始权限、角色与账号（幂等；生产账号密码由 ADMIN_PASSWORD / MANAGER_PASSWORD 提供）"
     bundle exec rails db:seed
   fi
 fi
