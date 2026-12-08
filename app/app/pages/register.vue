@@ -103,8 +103,15 @@ const rules = computed<FormRules>(() => ({
     { type: 'email', message: t('auth.emailInvalid'), trigger: ['blur', 'change'] },
   ],
   password: [
-    { required: true, message: t('auth.passwordRequired'), trigger: 'blur' },
-    { min: 6, message: t('auth.passwordMin'), trigger: 'blur' },
+    {
+      validator: (_rule, value, callback) => {
+        if (!value) return callback(new Error(t('auth.passwordRequired')))
+        if (value.length < 8) return callback(new Error(t('auth.passwordMin')))
+        if (!/[A-Za-z]/.test(value) || !/\d/.test(value)) return callback(new Error(t('auth.passwordWeak')))
+        return callback()
+      },
+      trigger: 'blur',
+    },
   ],
   password_confirmation: [
     {

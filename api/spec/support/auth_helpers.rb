@@ -1,6 +1,7 @@
 module AuthHelpers
   def auth_headers(user)
-    { "Authorization" => "Bearer #{JsonWebToken.encode_access(user.id)}" }
+    token = JsonWebToken.encode_access(user.id, token_version: user.token_version)
+    { "Authorization" => "Bearer #{token}" }
   end
 
   def json_body

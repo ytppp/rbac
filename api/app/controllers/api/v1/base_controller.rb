@@ -28,6 +28,8 @@ module Api
         @current_user = User.find_by(id: payload[:user_id])
 
         raise AuthError, "账号不存在，请重新登录" if @current_user.nil?
+        # token 版本号不一致 = 改密 / 封禁等操作已吊销旧凭证
+        raise AuthError, "登录状态已失效，请重新登录" unless token_version_match?(@current_user, payload)
         # 已禁用的账号即使 token 未过期也不允许访问；临时封禁到期则自动解禁
         if @current_user.disabled?
           @current_user.lift_expired_ban!
@@ -48,12 +50,18 @@ module Api
 
         payload = JsonWebToken.decode(bearer_token)
         @current_user = User.find_by(id: payload[:user_id])
+        @current_user = nil if @current_user && !token_version_match?(@current_user, payload)
         if @current_user&.disabled?
           @current_user.lift_expired_ban!
           @current_user = nil if @current_user.disabled?
         end
       rescue AuthError
         @current_user = nil
+      end
+
+      # 旧 token 没有 ver 字段时按 0 处理，未升过版本的老用户仍然有效
+      def token_version_match?(user, payload)
+        JsonWebToken.token_version_of(payload) == user.token_version.to_i
       end
 
       # ---------- 授权 ----------

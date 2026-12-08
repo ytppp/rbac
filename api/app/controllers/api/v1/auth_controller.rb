@@ -55,7 +55,8 @@ module Api
         return render_error(:unprocessable_content, "请填写邮箱") if email.blank?
         return render_error(:unprocessable_content, "邮箱格式不正确") unless email.match?(URI::MailTo::EMAIL_REGEXP)
         return render_error(:unprocessable_content, "昵称最多 50 个字符") if name.length > 50
-        return render_error(:unprocessable_content, "密码至少 6 位") if password.length < 6
+        strength_error = User.password_strength_error(password)
+        return render_error(:unprocessable_content, strength_error) if strength_error
         return render_error(:unprocessable_content, "两次输入的密码不一致") if password != confirmation
         return render_error(:unprocessable_content, "该邮箱已注册，请直接登录") if User.exists?(email: email)
 
@@ -80,7 +81,8 @@ module Api
 
       # DELETE /api/v1/auth/logout
       def logout
-        # JWT 无状态，登出由前端清除本地 token 完成
+        # 无状态 JWT 的登出由前端清除本地 token 完成；
+        # 需要「服务端立即失效」的场景（改密 / 封禁）由 token_version 负责。
         render json: { message: "已退出登录" }
       end
 
@@ -94,6 +96,10 @@ module Api
 
         user.lift_expired_ban!
         return render_error(:forbidden, user.ban_message) if user.disabled?
+        # refresh token 同样受版本号约束：改密 / 封禁后旧 refresh token 不能续期
+        unless JsonWebToken.token_version_of(payload) == user.token_version.to_i
+          return render_error(:unauthorized, "登录状态已失效，请重新登录")
+        end
 
         render json: session_payload(user)
       end
@@ -123,8 +129,8 @@ module Api
 
       def session_payload(user)
         {
-          access_token: JsonWebToken.encode_access(user.id),
-          refresh_token: JsonWebToken.encode_refresh(user.id),
+          access_token: JsonWebToken.encode_access(user.id, token_version: user.token_version),
+          refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version),
           token_type: "Bearer",
           expires_in: JsonWebToken.access_expire_in.to_i,
           user: UserSerializer.render(user),

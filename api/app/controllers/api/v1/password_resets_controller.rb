@@ -30,14 +30,15 @@ module Api
 
         password = params[:password].to_s
         confirmation = params[:password_confirmation].to_s
-        return render_error(:unprocessable_content, "密码至少 6 位") if password.length < 6
+        strength_error = User.password_strength_error(password)
+        return render_error(:unprocessable_content, strength_error) if strength_error
         return render_error(:unprocessable_content, "两次输入的密码不一致") if password != confirmation
 
         user.password = password
         user.password_confirmation = confirmation
         return render_error(:unprocessable_content, user.errors.full_messages.first) unless user.save
 
-        # 已签发的 JWT 无法吊销，前端收到成功响应后应清掉本地会话并重新登录
+        # 改密码会递增 token_version，已签发的 access / refresh token 立即失效
         render json: { message: "密码已重置，请用新密码登录" }
       end
 

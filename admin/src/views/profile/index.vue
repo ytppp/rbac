@@ -165,7 +165,8 @@ const passwordRules: FormRules = {
   current_password: [{ required: true, message: '请输入当前密码', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '新密码至少 6 位', trigger: 'blur' }
+    { min: 8, message: '新密码至少 8 位', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '密码需同时包含字母和数字', trigger: 'blur' }
   ],
   password_confirmation: [
     {

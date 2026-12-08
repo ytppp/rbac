@@ -180,7 +180,7 @@
           <el-input v-model="form.name" placeholder="请输入昵称" />
         </el-form-item>
         <el-form-item v-if="isCreate" label="密码" prop="password">
-          <el-input v-model="form.password" type="password" placeholder="至少 6 位" show-password />
+          <el-input v-model="form.password" type="password" placeholder="至少 8 位，包含字母和数字" show-password />
         </el-form-item>
         <el-form-item label="角色" prop="role_ids">
           <el-select v-model="form.role_ids" multiple placeholder="请选择角色" style="width: 100%">
@@ -209,7 +209,7 @@
     >
       <el-form ref="resetFormRef" :model="resetPasswordData" :rules="resetRules" label-width="90px">
         <el-form-item label="新密码" prop="password">
-          <el-input v-model="resetPasswordData.password" type="password" placeholder="至少 6 位" show-password />
+          <el-input v-model="resetPasswordData.password" type="password" placeholder="至少 8 位，包含字母和数字" show-password />
         </el-form-item>
         <el-form-item label="确认密码" prop="password_confirmation">
           <el-input
@@ -487,7 +487,8 @@ const rules: FormRules = {
   name: [{ required: true, message: '请输入昵称', trigger: 'blur' }],
   password: [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 位', trigger: 'blur' }
+    { min: 8, message: '密码至少 8 位', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '密码需同时包含字母和数字', trigger: 'blur' }
   ],
   role_ids: [{ required: true, message: '请至少选择一个角色', trigger: 'change' }]
 }
@@ -590,7 +591,8 @@ const profileTitle = computed(() => `用户详情 · ${profile.data?.user.name ?
 const resetRules: FormRules = {
   password: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 位', trigger: 'blur' }
+    { min: 8, message: '密码至少 8 位', trigger: 'blur' },
+    { pattern: /^(?=.*[A-Za-z])(?=.*\d).+$/, message: '密码需同时包含字母和数字', trigger: 'blur' }
   ],
   password_confirmation: [
     {

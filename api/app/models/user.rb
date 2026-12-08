@@ -30,14 +30,21 @@ class User < ApplicationRecord
 
   validates :name, presence: true, length: { maximum: 50 }
 
+  # 密码策略：至少 8 位，且同时包含字母与数字
+  PASSWORD_MIN_LENGTH = 8
+
   # 密码非直接存库，allow_nil 让「不提密码」的更新也能通过校验
-  validates :password, length: { minimum: 6, maximum: 72 }, allow_nil: true
+  validates :password, length: { maximum: 72 }, allow_nil: true
+  validate :password_must_be_strong, if: -> { password.present? }
 
   normalizes :email, with: ->(value) { value.to_s.strip.downcase }
   normalizes :name, with: ->(value) { value.to_s.strip }
 
   # 昵称是内容署名的展示来源：改名后同步到历史内容，避免文章仍显示旧昵称
   after_update :sync_notes_author_name, if: :saved_change_to_name?
+
+  # 改密码 / 封禁时递增 token 版本号，让已签发的 JWT 立即失效
+  before_update :revoke_issued_tokens, if: :revoke_tokens_on_update?
 
   # --- scope ---
   scope :search, ->(keyword) {
@@ -49,6 +56,16 @@ class User < ApplicationRecord
   }
 
   # --- 业务方法 ---
+
+  # 密码强度校验：返回错误文案，通过时返回 nil。
+  # 注册 / 找回密码 / 后台重置共用同一套规则，避免前后端提示不一致。
+  def self.password_strength_error(password)
+    value = password.to_s
+    return "密码至少 #{PASSWORD_MIN_LENGTH} 位" if value.length < PASSWORD_MIN_LENGTH
+    return "密码需同时包含字母和数字" unless value.match?(/[A-Za-z]/) && value.match?(/\d/)
+
+    nil
+  end
 
   # 封禁 = 禁用状态；banned_until 为空表示永久封禁
   def banned?
@@ -144,6 +161,21 @@ class User < ApplicationRecord
   end
 
   private
+
+  def password_must_be_strong
+    message = self.class.password_strength_error(password)
+    errors.add(:password, message) if message
+  end
+
+  # 安全敏感变更：改密码、进入封禁状态
+  def revoke_tokens_on_update?
+    will_save_change_to_password_digest? || (will_save_change_to_status? && disabled?)
+  end
+
+  # 在同一个事务内递增版本号，避免密码已改、旧 token 仍可用的时间窗
+  def revoke_issued_tokens
+    self.token_version += 1
+  end
 
   def sync_notes_author_name
     # 只同步展示字段，不触碰 updated_at，避免历史内容被改名操作顶到列表前面

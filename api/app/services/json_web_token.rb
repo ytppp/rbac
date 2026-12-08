@@ -30,16 +30,22 @@ class JsonWebToken
       access_expire_in
     end
 
-    def encode(user_id)
-      encode_access(user_id)
+    def encode(user_id, token_version: 0)
+      encode_access(user_id, token_version: token_version)
     end
 
-    def encode_access(user_id)
-      build_token(user_id, type: ACCESS_TYPE, ttl: access_expire_in)
+    # ver 是用户当前的 token 版本号：服务端比对不一致即视为已吊销
+    def encode_access(user_id, token_version: 0)
+      build_token(user_id, type: ACCESS_TYPE, ttl: access_expire_in, token_version: token_version)
     end
 
-    def encode_refresh(user_id)
-      build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in)
+    def encode_refresh(user_id, token_version: 0)
+      build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in, token_version: token_version)
+    end
+
+    # 升级前签发的 token 没有 ver 字段，按 0 处理，避免上线瞬间全员掉线
+    def token_version_of(payload)
+      payload[:ver].to_i
     end
 
     def decode(token, type: ACCESS_TYPE)
@@ -59,14 +65,15 @@ class JsonWebToken
 
     private
 
-    def build_token(user_id, type:, ttl:)
+    def build_token(user_id, type:, ttl:, token_version: 0)
       now = Time.current
       payload = {
         user_id: user_id,
         type: type,
         jti: SecureRandom.uuid,
         iat: now.to_i,
-        exp: (now + ttl).to_i
+        exp: (now + ttl).to_i,
+        ver: token_version.to_i
       }
       JWT.encode(payload, secret_key, ALGORITHM)
     end

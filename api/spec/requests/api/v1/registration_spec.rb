@@ -48,6 +48,15 @@ RSpec.describe "注册接口", type: :request do
     expect(response).to have_http_status(:unprocessable_content)
   end
 
+  it "密码强度不足时返回 422 并提示规则" do
+    post "/api/v1/auth/register",
+         params: payload.merge(password: "abcdefgh", password_confirmation: "abcdefgh"),
+         as: :json
+
+    expect(response).to have_http_status(:unprocessable_content)
+    expect(json_body["error"]).to include("字母和数字")
+  end
+
   it "昵称为空时返回 422" do
     post "/api/v1/auth/register", params: payload.merge(name: ""), as: :json
 
