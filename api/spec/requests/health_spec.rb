@@ -19,6 +19,9 @@ RSpec.describe "GET /health", type: :request do
     expect(response).to have_http_status(:ok)
     expect(json_body["status"]).to eq("ok")
     expect(json_body["checks"].map { |check| check["name"] }).to include("database", "redis", "sidekiq_queue")
+    # 指标用于监控画趋势：数据库延迟与队列积压
+    expect(json_body["metrics"]["database_latency_ms"]).to be_a(Numeric)
+    expect(json_body.dig("metrics", "queue", "size")).to eq(3)
   end
 
   it "队列积压时返回 503，并在 detail 里说明积压量" do
