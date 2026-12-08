@@ -135,6 +135,14 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    healthcheck:
+      # 查 Redis 里是否有存活的心跳进程（Sidekiq 每 5s 续期一次），
+      # 能反映「进程在、且在消费」，光看容器存活不够
+      test: ["CMD-SHELL", "bundle exec ruby -e 'require %q(sidekiq/api); exit(Sidekiq::ProcessSet.new.any? ? 0 : 1)'"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
     deploy:
       resources:
         limits:

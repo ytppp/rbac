@@ -10,6 +10,10 @@
 #   S3_BUCKET                 填了且宿主装了 aws cli 就上传到 s3://$S3_BUCKET/db-backups/
 #
 # 定时任务示例见 deploy/backup/crontab.example
+#
+# 覆盖范围：只备份 PostgreSQL 全库。
+#   public/uploads 不在本脚本里——用对象存储（UPLOAD_DRIVER=s3）时依赖桶的版本控制 / 生命周期策略；
+#   仍用本地存储（UPLOAD_DRIVER=local）时，请另外把 uploads_data 卷打包备份。
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

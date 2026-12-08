@@ -2,3 +2,6 @@
 .env
 .env.production
 .env.*.local
+
+# 数据库备份产物（deploy/backup/backup.sh 默认写到这里）
+backups/
