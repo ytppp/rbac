@@ -375,6 +375,13 @@
       "otp_enable": "Two-step verification enabled",
       "otp_disable": "Two-step verification disabled",
       "otp_recovery": "Recovery codes regenerated"
+    },
+    "details": {
+      "password_login": "With password",
+      "otp_login": "With two-step verification",
+      "passkey_login": "With Passkey",
+      "register_login": "Sign-up",
+      "admin_reset": "Reset by admin"
     }
   },
   "author": {

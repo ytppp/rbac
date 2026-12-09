@@ -141,6 +141,28 @@ test('下线其他设备后，该设备的 token 立即失效', async ({ page, r
   }
 })
 
+test('英文站点安全活动不混排中文说明', async ({ page, request }) => {
+  const suffix = Date.now()
+  const admin = await adminToken(request)
+  const user = await registerUser(request, suffix)
+
+  try {
+    await signInAs(page, user.access, user.refresh)
+    await page.goto('/en/security')
+    await page.waitForLoadState('networkidle')
+
+    await expect(page.getByRole('heading', { name: 'Account security' })).toBeVisible()
+
+    // 事件类型与说明都走 i18n：注册即登录应显示 Sign-up，而不是中文「注册并登录」
+    const firstEvent = page.locator('.event-line').first()
+    await expect(firstEvent).toContainText('Signed in')
+    await expect(firstEvent).toContainText('Sign-up')
+    await expect(firstEvent).not.toContainText('登录')
+  } finally {
+    await cleanupUser(request, admin, user.userId)
+  }
+})
+
 test('两步验证绑定与关闭：恢复码可用，安全活动完整留痕', async ({ request }) => {
   const suffix = Date.now()
   const admin = await adminToken(request)

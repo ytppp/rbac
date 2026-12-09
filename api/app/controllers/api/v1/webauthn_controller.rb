@@ -147,7 +147,7 @@ module Api
           sid: session.sid
         )
         user.update_column(:last_login_at, Time.current)
-        SecurityEvent.record!(user: user, action: "login", detail: "Passkey 登录", ip: request.remote_ip)
+        SecurityEvent.record!(user: user, action: "login", detail_code: "passkey_login", ip: request.remote_ip)
 
         render json: session_payload(user, session)
       rescue WebAuthn::Error

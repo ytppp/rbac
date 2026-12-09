@@ -5,7 +5,7 @@ RSpec.describe "Api::V1::SecurityEvents", type: :request do
 
   describe "GET /api/v1/profile/security_events" do
     it "按时间倒序返回本人的安全活动" do
-      SecurityEvent.record!(user: user, action: "login", detail: "密码登录", ip: "10.0.0.1")
+      SecurityEvent.record!(user: user, action: "login", detail_code: "password_login", ip: "10.0.0.1")
       SecurityEvent.record!(user: user, action: "password_change", ip: "10.0.0.2")
 
       get "/api/v1/profile/security_events", headers: auth_headers(user)
@@ -14,6 +14,8 @@ RSpec.describe "Api::V1::SecurityEvents", type: :request do
       items = json_body["items"]
       expect(items.map { |item| item["action"] }).to eq(%w[password_change login])
       expect(items.first["label"]).to eq("修改密码")
+      # 标准动作带上 detail_code，前端据此做多语言渲染
+      expect(items.last["detail_code"]).to eq("password_login")
     end
 
     it "不返回其他用户的活动" do
@@ -37,6 +39,7 @@ RSpec.describe "Api::V1::SecurityEvents", type: :request do
 
       event = user.security_events.recent.first
       expect(event.action).to eq("login")
+      expect(event.detail_code).to eq("password_login")
       expect(event.detail).to eq("密码登录")
     end
 

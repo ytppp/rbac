@@ -50,7 +50,7 @@ module Api
 
         LoginLog.record_success(**request_meta, user: user, sid: session.sid)
         user.update_column(:last_login_at, Time.current)
-        SecurityEvent.record!(user: user, action: "login", detail: "密码登录", ip: request.remote_ip)
+        SecurityEvent.record!(user: user, action: "login", detail_code: "password_login", ip: request.remote_ip)
 
         render json: session_payload(user, session)
       end
@@ -91,7 +91,7 @@ module Api
           sid: session.sid
         )
         user.update_column(:last_login_at, Time.current)
-        SecurityEvent.record!(user: user, action: "login", detail: "两步验证登录", ip: request.remote_ip)
+        SecurityEvent.record!(user: user, action: "login", detail_code: "otp_login", ip: request.remote_ip)
 
         render json: session_payload(user, session)
       end
@@ -127,7 +127,7 @@ module Api
         # 注册即视为一次登录，方便 app 直接进入已登录状态
         user.update_column(:last_login_at, Time.current)
         user.reload_permissions!
-        SecurityEvent.record!(user: user, action: "login", detail: "注册并登录", ip: request.remote_ip)
+        SecurityEvent.record!(user: user, action: "login", detail_code: "register_login", ip: request.remote_ip)
 
         render json: session_payload(user, start_session(user)), status: :created
       rescue ActiveRecord::RecordNotUnique

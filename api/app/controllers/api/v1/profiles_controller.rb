@@ -70,6 +70,7 @@ module Api
               action: event.action,
               label: event.label,
               detail: event.detail,
+              detail_code: event.detail_code,
               ip: event.ip,
               created_at: event.created_at.iso8601
             }

@@ -48,7 +48,7 @@
         >
           <div class="event-line">
             <el-tag size="small" type="info">{{ eventLabel(item) }}</el-tag>
-            <span>{{ item.detail || $t('security.eventDetailEmpty') }}</span>
+            <span>{{ detailText(item) }}</span>
             <span v-if="item.ip" class="event-ip">{{ item.ip }}</span>
           </div>
         </el-timeline-item>
@@ -78,6 +78,8 @@ interface SecurityEventItem {
   /** 后端下发的中文类型；英文站点用本地文案覆盖 */
   label: string
   detail: string | null
+  /** 说明文案的稳定标识；有值时按当前语言渲染，避免英文站点混排中文 */
+  detail_code: string | null
   ip: string | null
   created_at: string
 }
@@ -163,6 +165,16 @@ function formatTime(value: string) {
 function eventLabel(item: SecurityEventItem) {
   const key = `security.actions.${item.action}`
   return te(key) ? t(key) : item.label
+}
+
+/** 说明文案：标准动作按 detail_code 翻译，其余（邮箱变更、设备名）直接展示原值 */
+function detailText(item: SecurityEventItem) {
+  if (item.detail_code) {
+    const key = `security.details.${item.detail_code}`
+    if (te(key)) return t(key)
+  }
+
+  return item.detail || t('security.eventDetailEmpty')
 }
 
 async function revoke(item: LoginSession) {

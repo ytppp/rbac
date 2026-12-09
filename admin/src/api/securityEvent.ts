@@ -7,6 +7,8 @@ export interface SecurityEventItem {
   /** 后端下发的中文类型，前端直接展示 */
   label: string
   detail: string | null
+  /** 说明文案的稳定标识，前端可按语言渲染（中文后台直接用 detail） */
+  detail_code: string | null
   ip: string | null
   created_at: string
 }

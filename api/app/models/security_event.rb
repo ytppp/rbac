@@ -15,6 +15,15 @@ class SecurityEvent < ApplicationRecord
     "otp_recovery" => "重新生成恢复码"
   }.freeze
 
+  # 说明文案的稳定标识：detail 仍存中文供后台排查，前端按 detail_code 做多语言渲染
+  DETAIL_CODES = {
+    "password_login" => "密码登录",
+    "otp_login" => "两步验证登录",
+    "passkey_login" => "Passkey 登录",
+    "register_login" => "注册并登录",
+    "admin_reset" => "管理员重置"
+  }.freeze
+
   # 安全流水只在个人中心展示最近活动，超过保留期即可清理
   RETENTION = 90.days
 
@@ -27,9 +36,16 @@ class SecurityEvent < ApplicationRecord
     where("created_at < ?", before).delete_all
   end
 
-  # 记录一条活动。安全流水只用于展示，写失败不能影响主流程
-  def self.record!(user:, action:, detail: nil, ip: nil)
-    create!(user: user, action: action.to_s, detail: detail, ip: ip)
+  # 记录一条活动。安全流水只用于展示，写失败不能影响主流程。
+  # 传 detail_code 时自动补上中文 detail，避免调用方重复写两份文案。
+  def self.record!(user:, action:, detail: nil, detail_code: nil, ip: nil)
+    create!(
+      user: user,
+      action: action.to_s,
+      detail: detail || DETAIL_CODES[detail_code],
+      detail_code: detail_code,
+      ip: ip
+    )
   rescue StandardError => e
     Rails.logger.warn("[security_event] 记录失败：#{e.class}: #{e.message}")
     nil
