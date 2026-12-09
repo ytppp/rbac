@@ -200,6 +200,18 @@ RSpec.describe "Api::V1::Otp", type: :request do
       expect(AdminAuditLog.last.action).to eq("reset_otp")
     end
 
+    it "重置后给目标用户发安全通知并写入安全活动" do
+      enable_otp!(user)
+
+      expect do
+        patch "/api/v1/users/#{user.id}/otp/reset", headers: auth_headers(super_admin)
+      end.to have_enqueued_mail(UserMailer, :security_notice)
+
+      event = user.security_events.recent.first
+      expect(event.action).to eq("otp_disable")
+      expect(event.detail).to eq("管理员重置")
+    end
+
     it "无 system:user:update 权限时返回 403" do
       plain_user = create(:user)
       enable_otp!(user)

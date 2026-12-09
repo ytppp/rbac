@@ -314,6 +314,16 @@ module Api
           after: { "otp_enabled" => false }
         )
 
+        # 重置等同于关闭两步验证：通知本人并写入安全活动，避免管理员操作无迹可查
+        UserMailer.notify_security(
+          @user,
+          "两步验证已被管理员重置",
+          "管理员重置了你账号的两步验证，之后登录后台只需密码。如非本人申请，请立即重新开启并修改密码。"
+        )
+        SecurityEvent.record!(
+          user: @user, action: "otp_disable", detail: "管理员重置", ip: request.remote_ip
+        )
+
         render json: { message: "已重置该用户的两步验证" }
       end
 

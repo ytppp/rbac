@@ -15,9 +15,17 @@ class SecurityEvent < ApplicationRecord
     "otp_recovery" => "重新生成恢复码"
   }.freeze
 
+  # 安全流水只在个人中心展示最近活动，超过保留期即可清理
+  RETENTION = 90.days
+
   validates :action, inclusion: { in: ACTIONS.keys }
 
   scope :recent, -> { order(created_at: :desc, id: :desc) }
+
+  # 删除过期流水，交给每日定时任务调用；返回删除条数
+  def self.purge!(before: RETENTION.ago)
+    where("created_at < ?", before).delete_all
+  end
 
   # 记录一条活动。安全流水只用于展示，写失败不能影响主流程
   def self.record!(user:, action:, detail: nil, ip: nil)
