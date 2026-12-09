@@ -3,13 +3,15 @@ require "jwt"
 # JWT 的签发与校验。
 # payload 明文可读，不能存放机密信息。
 #
-# 两类 token：
+# 三类 token：
 #   access  —— 短期（默认 2 小时），随每次请求放在 Authorization 头里
 #   refresh —— 长期（默认 7 天），只用于换新的 access token，不能访问业务接口
+#   otp     —— 一次性登录挑战票据，密码正确但还差两步验证时签发，换正式 token 用
 class JsonWebToken
   ALGORITHM = "HS256".freeze
   ACCESS_TYPE = "access".freeze
   REFRESH_TYPE = "refresh".freeze
+  OTP_TYPE = "otp".freeze
 
   class << self
     # 密钥优先取环境变量，未配置时回退 secret_key_base
@@ -23,6 +25,11 @@ class JsonWebToken
 
     def refresh_expire_in
       ENV.fetch("JWT_REFRESH_EXPIRE_DAYS", 7).to_i.days
+    end
+
+    # 两步验证挑战票据有效期：只够输一次验证码，默认 5 分钟
+    def otp_expire_in
+      ENV.fetch("OTP_TOKEN_MINUTES", 5).to_i.minutes
     end
 
     # 兼容旧调用：默认签发 access token
@@ -41,6 +48,11 @@ class JsonWebToken
 
     def encode_refresh(user_id, token_version: 0)
       build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in, token_version: token_version)
+    end
+
+    # 挑战票据里带 ver：密码分期后改密会立刻作废尚未完成的验证流程
+    def encode_otp(user_id, token_version: 0)
+      build_token(user_id, type: OTP_TYPE, ttl: otp_expire_in, token_version: token_version)
     end
 
     # 升级前签发的 token 没有 ver 字段，按 0 处理，避免上线瞬间全员掉线

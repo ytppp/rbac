@@ -14,6 +14,8 @@ class UserSerializer
         mute_reason: user.mute_reason,
         muted_until: user.muted_until&.iso8601,
         muted: user.muted?,
+        # 两步验证状态：只暴露是否启用，密钥与恢复码永远不出服务端
+        otp_enabled: user.otp_enabled?,
         # 头像地址，没上传时为 nil（前端回退到首字母）
         avatar_url: user.avatar_url,
         last_login_at: user.last_login_at&.iso8601,

@@ -118,6 +118,13 @@
                         重置密码
                       </el-dropdown-item>
                       <el-dropdown-item
+                        v-perm="'system:user:update'"
+                        command="reset_otp"
+                        :disabled="!canManage(row)"
+                      >
+                        重置两步验证
+                      </el-dropdown-item>
+                      <el-dropdown-item
                         v-perm="'system:user:delete'"
                         command="delete"
                         :disabled="!canManage(row)"
@@ -431,6 +438,7 @@ import {
   fetchUserProfile,
   fetchUsers,
   muteUser,
+  resetUserOtp,
   resetUserPassword,
   unbanUser,
   unmuteUser,
@@ -638,6 +646,10 @@ function handleRowCommand(row: UserInfo, command: string) {
     openReset(row)
     return
   }
+  if (command === 'reset_otp') {
+    handleResetOtp(row)
+    return
+  }
   if (command === 'delete') {
     handleDelete(row)
   }
@@ -770,6 +782,28 @@ async function toggleStatus(row: UserInfo) {
 function openReset(row: UserInfo) {
   resetTargetId.value = row.id
   resetVisible.value = true
+}
+
+/** 重置两步验证：设备丢失兜底，重置后该用户登录不再需要动态码 */
+async function handleResetOtp(row: UserInfo) {
+  try {
+    await ElMessageBox.confirm(
+      `确定重置「${row.name}」的两步验证吗？重置后该用户下次登录只需邮箱和密码。`,
+      '重置两步验证',
+      { type: 'warning', confirmButtonText: '确定重置', cancelButtonText: '取消' }
+    )
+  } catch {
+    // 用户取消
+    return
+  }
+
+  try {
+    await resetUserOtp(row.id)
+    ElMessage.success('已重置该用户的两步验证')
+    loadList()
+  } catch {
+    // 错误提示已统一处理
+  }
 }
 
 async function openProfile(row: UserInfo) {

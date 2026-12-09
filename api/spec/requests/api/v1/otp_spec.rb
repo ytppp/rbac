@@ -1,0 +1,219 @@
+require "rails_helper"
+
+RSpec.describe "Api::V1::Otp", type: :request do
+  let(:user) { create(:user, email: "otp_user@example.com", password: "Password@123") }
+
+  # 走一遍「生成密钥 -> 确认启用」，返回明文恢复码；清掉重放标记便于登录用例复用当前动态码
+  def enable_otp!(target)
+    target.reset_otp_secret!
+    codes = target.confirm_otp!(ROTP::TOTP.new(target.otp_secret).now)
+    target.update_column(:otp_last_used_at, nil)
+    target.reload
+    codes
+  end
+
+  def current_code(target = user)
+    ROTP::TOTP.new(target.reload.otp_secret).now
+  end
+
+  describe "POST /api/v1/profile/otp/setup" do
+    it "返回密钥、otpauth 链接与二维码 SVG，且仍处于未启用状态" do
+      post "/api/v1/profile/otp/setup", headers: auth_headers(user)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["secret"]).to be_present
+      expect(json_body["otpauth_url"]).to include("otpauth://totp/")
+      expect(json_body["qr_svg"]).to include("<svg")
+      expect(user.reload.otp_secret).to eq(json_body["secret"])
+      expect(user.otp_enabled?).to be false
+    end
+
+    it "未登录时返回 401" do
+      post "/api/v1/profile/otp/setup"
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+
+    it "已启用时拒绝重新生成密钥" do
+      enable_otp!(user)
+
+      post "/api/v1/profile/otp/setup", headers: auth_headers(user)
+
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
+
+  describe "POST /api/v1/profile/otp/confirm" do
+    it "动态码正确时启用并返回恢复码明文，库里只留摘要" do
+      post "/api/v1/profile/otp/setup", headers: auth_headers(user)
+
+      post "/api/v1/profile/otp/confirm", params: { code: current_code }, headers: auth_headers(user)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["recovery_codes"].size).to eq(User::OTP_RECOVERY_CODE_COUNT)
+      expect(user.reload.otp_enabled?).to be true
+      expect(user.otp_recovery_codes).not_to include(json_body["recovery_codes"].first)
+    end
+
+    it "动态码错误时返回 422 且不启用" do
+      post "/api/v1/profile/otp/setup", headers: auth_headers(user)
+
+      post "/api/v1/profile/otp/confirm", params: { code: "000000" }, headers: auth_headers(user)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(user.reload.otp_enabled?).to be false
+    end
+  end
+
+  describe "后台登录的两步验证" do
+    let(:login_params) { { email: user.email, password: "Password@123" } }
+
+    # 先走密码登录拿挑战票据
+    def challenge_token
+      post "/api/v1/auth/login", params: login_params.merge(client: "admin")
+      json_body["otp_token"]
+    end
+
+    it "密码正确时只返回挑战票据，不签发 token" do
+      enable_otp!(user)
+
+      post "/api/v1/auth/login", params: login_params.merge(client: "admin")
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["otp_required"]).to be true
+      expect(json_body["otp_token"]).to be_present
+      expect(json_body["access_token"]).to be_nil
+    end
+
+    it "社区端登录不要求两步验证" do
+      enable_otp!(user)
+
+      post "/api/v1/auth/login", params: login_params
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["access_token"]).to be_present
+    end
+
+    it "动态码正确时换取正式 token" do
+      enable_otp!(user)
+      token = challenge_token
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: token, code: current_code }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["access_token"]).to be_present
+      expect(json_body["user"]["id"]).to eq(user.id)
+    end
+
+    it "动态码错误时返回 422" do
+      enable_otp!(user)
+      token = challenge_token
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: token, code: "000000" }
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(json_body["access_token"]).to be_nil
+    end
+
+    it "同一动态码不能重放" do
+      enable_otp!(user)
+      token = challenge_token
+      code = current_code
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: token, code: code }
+      expect(response).to have_http_status(:ok)
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: challenge_token, code: code }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "恢复码只能用一次" do
+      codes = enable_otp!(user)
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: challenge_token, code: codes.first }
+      expect(response).to have_http_status(:ok)
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: challenge_token, code: codes.first }
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "关闭两步验证后挑战票据失效" do
+      enable_otp!(user)
+      token = challenge_token
+      user.disable_otp!
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: token, code: "000000" }
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
+
+  describe "DELETE /api/v1/profile/otp" do
+    it "密码 + 动态码正确时关闭" do
+      enable_otp!(user)
+
+      delete "/api/v1/profile/otp",
+             params: { password: "Password@123", code: current_code },
+             headers: auth_headers(user)
+
+      expect(response).to have_http_status(:ok)
+      expect(user.reload.otp_enabled?).to be false
+      expect(user.otp_secret).to be_nil
+    end
+
+    it "密码错误时返回 422 且保持启用" do
+      enable_otp!(user)
+
+      delete "/api/v1/profile/otp",
+             params: { password: "wrong-password", code: current_code },
+             headers: auth_headers(user)
+
+      expect(response).to have_http_status(:unprocessable_content)
+      expect(user.reload.otp_enabled?).to be true
+    end
+  end
+
+  describe "POST /api/v1/profile/otp/recovery_codes" do
+    it "重新生成后旧恢复码作废" do
+      old_codes = enable_otp!(user)
+
+      post "/api/v1/profile/otp/recovery_codes",
+           params: { password: "Password@123", code: current_code },
+           headers: auth_headers(user)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["recovery_codes"].size).to eq(User::OTP_RECOVERY_CODE_COUNT)
+      expect(user.reload.verify_recovery_code!(old_codes.first)).to be false
+    end
+  end
+
+  describe "PATCH /api/v1/users/:id/otp/reset" do
+    let(:super_admin) { create(:user, role_codes: [Role::SUPER_ADMIN_CODE]) }
+
+    it "超级管理员可重置他人的两步验证并写审计日志" do
+      enable_otp!(user)
+
+      patch "/api/v1/users/#{user.id}/otp/reset", headers: auth_headers(super_admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(user.reload.otp_enabled?).to be false
+      expect(AdminAuditLog.last.action).to eq("reset_otp")
+    end
+
+    it "无 system:user:update 权限时返回 403" do
+      plain_user = create(:user)
+      enable_otp!(user)
+
+      patch "/api/v1/users/#{user.id}/otp/reset", headers: auth_headers(plain_user)
+
+      expect(response).to have_http_status(:forbidden)
+      expect(user.reload.otp_enabled?).to be true
+    end
+
+    it "不能重置自己的两步验证" do
+      patch "/api/v1/users/#{super_admin.id}/otp/reset", headers: auth_headers(super_admin)
+
+      expect(response).to have_http_status(:forbidden)
+    end
+  end
+end

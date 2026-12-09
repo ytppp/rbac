@@ -67,6 +67,124 @@ class User < ApplicationRecord
     nil
   end
 
+  # --- 两步验证（TOTP）---
+
+  OTP_ISSUER_FALLBACK = "行迹".freeze
+  # 容忍客户端与服务端 ±30 秒的时钟偏差
+  OTP_DRIFT_SECONDS = 30
+  OTP_RECOVERY_CODE_COUNT = 10
+
+  # 已扫码但还没确认：只落了密钥，尚未启用
+  def otp_configured?
+    otp_secret.present?
+  end
+
+  def otp_enabled?
+    otp_configured? && otp_enabled_at.present?
+  end
+
+  def otp_issuer
+    ENV["OTP_ISSUER"].presence || OTP_ISSUER_FALLBACK
+  end
+
+  # 生成新密钥并落库，同时作废旧密钥与恢复码；启用时间留空，等确认接口再写
+  def reset_otp_secret!
+    update_columns(
+      otp_secret: ROTP::Base32.random,
+      otp_enabled_at: nil,
+      otp_last_used_at: nil,
+      otp_recovery_codes: nil
+    )
+    self
+  end
+
+  # otpauth:// 链接：手机上的验证器 App 扫码或手动输入密钥都靠它
+  def otp_provisioning_uri
+    ROTP::TOTP.new(otp_secret, issuer: otp_issuer).provisioning_uri(email)
+  end
+
+  # 返回可直接嵌入页面的 <svg>；standalone: false 只给图形，外层由这里补齐
+  def otp_qr_svg
+    qr = RQRCode::QRCode.new(otp_provisioning_uri)
+    module_size = 4
+    # 四周留 2 个模块白边，否则部分扫码器识别不出
+    offset = module_size * 2
+    body = qr.as_svg(offset: offset, module_size: module_size, standalone: false)
+    size = (qr.modules.size * module_size) + (offset * 2)
+
+    %(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 #{size} #{size}" shape-rendering="crispEdges">#{body}</svg>)
+  end
+
+  # 确认启用：校验一次动态码后写入启用时间并生成恢复码，返回明文恢复码（只此一次）
+  def confirm_otp!(code)
+    return nil unless otp_configured?
+    return nil if otp_enabled?
+
+    timestamp = verify_otp_code(code, consume: false)
+    return nil if timestamp.nil?
+
+    codes = build_recovery_codes
+    update_columns(
+      otp_enabled_at: Time.current,
+      # 记下这次用掉的动态码，避免同一验证码在有效期内被再次使用
+      otp_last_used_at: Time.at(timestamp),
+      otp_recovery_codes: digest_recovery_codes(codes).to_json
+    )
+    codes
+  end
+
+  # 关闭两步验证：清空全部字段（明文密钥不保留）
+  def disable_otp!
+    update_columns(otp_secret: nil, otp_enabled_at: nil, otp_last_used_at: nil, otp_recovery_codes: nil)
+    self
+  end
+
+  # 重新生成恢复码，返回明文（只此一次）
+  def regenerate_recovery_codes!
+    codes = build_recovery_codes
+    update_columns(otp_recovery_codes: digest_recovery_codes(codes).to_json)
+    codes
+  end
+
+  # 校验 TOTP；consume 为 true 时写入最近使用时间，防止同一验证码重放。
+  # 返回命中的时间戳（失败为 nil），确认启用时需要拿它写 otp_last_used_at。
+  def verify_otp_code(code, consume: true)
+    return nil if otp_secret.blank?
+
+    value = code.to_s.strip
+    return nil unless value.match?(/\A\d{6}\z/)
+
+    timestamp = ROTP::TOTP.new(otp_secret, issuer: otp_issuer).verify(
+      value,
+      drift_behind: OTP_DRIFT_SECONDS,
+      drift_ahead: OTP_DRIFT_SECONDS,
+      after: consume ? otp_last_used_at&.to_i : nil
+    )
+    return nil if timestamp.nil?
+
+    update_columns(otp_last_used_at: Time.at(timestamp)) if consume
+    timestamp
+  rescue ROTP::Base32::Base32Error
+    # 数据库里的密钥异常时按校验失败处理，不抛 500
+    nil
+  end
+
+  # 恢复码一次性使用：命中后立刻从库存中删除
+  def verify_recovery_code!(code)
+    digests = parsed_recovery_codes
+    normalized = normalize_recovery_code(code)
+    return false if digests.empty? || normalized.blank?
+
+    index = digests.index { |digest| BCrypt::Password.new(digest) == normalized }
+    return false if index.nil?
+
+    digests.delete_at(index)
+    update_columns(otp_recovery_codes: digests.to_json)
+    true
+  rescue BCrypt::Errors::InvalidHash
+    false
+  end
+
   # 封禁 = 禁用状态；banned_until 为空表示永久封禁
   def banned?
     disabled?
@@ -161,6 +279,28 @@ class User < ApplicationRecord
   end
 
   private
+
+  # 恢复码明文形如 a1b2-c3d4，只展示一次
+  def build_recovery_codes
+    Array.new(OTP_RECOVERY_CODE_COUNT) { SecureRandom.hex(4).scan(/.{4}/).join("-") }
+  end
+
+  def digest_recovery_codes(codes)
+    codes.map { |code| BCrypt::Password.create(normalize_recovery_code(code)) }
+  end
+
+  # 用户可能带着空格或横线输入，统一归一化后再比对
+  def normalize_recovery_code(code)
+    code.to_s.downcase.gsub(/[^a-z0-9]/, "")
+  end
+
+  def parsed_recovery_codes
+    return [] if otp_recovery_codes.blank?
+
+    JSON.parse(otp_recovery_codes)
+  rescue JSON::ParserError
+    []
+  end
 
   def password_must_be_strong
     message = self.class.password_strength_error(password)

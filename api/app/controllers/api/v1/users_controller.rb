@@ -14,13 +14,15 @@ module Api
         "mute" => "system:user:update",
         "unmute" => "system:user:update",
         "reset_password" => "system:user:update",
+        "reset_otp" => "system:user:update",
         "destroy" => "system:user:delete"
       }.freeze
 
       before_action :authorize_member!, only: MEMBER_PERMISSIONS.keys
       before_action :set_user, only: MEMBER_PERMISSIONS.keys
       # 超级管理员账号受保护，非超管不得改动其任何信息
-      before_action :ensure_target_manageable!, only: %i[update destroy status reset_password ban unban mute unmute]
+      before_action :ensure_target_manageable!,
+                    only: %i[update destroy status reset_password reset_otp ban unban mute unmute]
 
       def index
         authorize!("system:user:list")
@@ -294,6 +296,25 @@ module Api
         )
 
         render json: { message: "密码已重置" }
+      end
+
+      # PATCH /api/v1/users/:id/otp/reset
+      # 管理员重置他人的两步验证：解决设备丢失 / 换手机后登录不进来的兜底
+      def reset_otp
+        raise ForbiddenError, "请到个人中心管理自己的两步验证" if @user.id == current_user.id
+
+        before = { "otp_enabled" => @user.otp_enabled? }
+        @user.disable_otp!
+        write_audit_log(
+          action: "reset_otp",
+          target_type: "User",
+          target_id: @user.id,
+          target_label: @user.email,
+          before: before,
+          after: { "otp_enabled" => false }
+        )
+
+        render json: { message: "已重置该用户的两步验证" }
       end
 
       private

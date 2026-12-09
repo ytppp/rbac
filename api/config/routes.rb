@@ -16,6 +16,8 @@ Rails.application.routes.draw do
       post   "auth/refresh", to: "auth#refresh"
       delete "auth/logout", to: "auth#logout"
       get    "auth/me",     to: "auth#me"
+      # 后台两步验证：密码通过后凭挑战票据换正式 token
+      post   "auth/otp/verify", to: "auth#otp_verify"
       # 找回密码：申请重置邮件、用邮件里的 token 设置新密码
       post   "auth/password/forgot", to: "password_resets#create"
       post   "auth/password/reset",  to: "password_resets#update"
@@ -143,6 +145,12 @@ Rails.application.routes.draw do
         resource :avatar, only: %i[create destroy], controller: "avatars"
       end
 
+      # 个人两步验证（TOTP）：开启、确认、关闭、重置恢复码
+      post   "profile/otp/setup",          to: "otp#setup"
+      post   "profile/otp/confirm",        to: "otp#confirm"
+      delete "profile/otp",                to: "otp#destroy"
+      post   "profile/otp/recovery_codes", to: "otp#recovery_codes"
+
       resources :users, only: %i[index show create update destroy] do
         member do
           patch :status
@@ -154,6 +162,8 @@ Rails.application.routes.draw do
           patch :unban
           patch :mute
           patch :unmute
+          # 管理员重置某用户的两步验证（设备丢失兜底）
+          patch "otp/reset", action: :reset_otp
         end
       end
 

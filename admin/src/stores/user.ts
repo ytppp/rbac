@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { getMe, login as loginApi, logout as logoutApi } from '@/api/auth'
+import { getMe, login as loginApi, logout as logoutApi, verifyOtp as verifyOtpApi } from '@/api/auth'
 import { getToken, removeTokens, setTokens } from '@/utils/auth'
-import type { UserInfo } from '@/types'
+import type { LoginResult, UserInfo } from '@/types'
 
 export const SUPER_ADMIN_ROLE = 'super_admin'
 
@@ -28,14 +28,28 @@ export const useUserStore = defineStore('user', () => {
     return codes.every((code) => permissions.value.includes(code))
   }
 
+  /** 登录：账号开启两步验证时返回挑战票据，由登录页继续验证 */
   async function login(payload: { email: string; password: string }) {
     const result = await loginApi(payload)
+    if ('otp_required' in result) return result
+
+    applySession(result)
+    return result
+  }
+
+  /** 两步验证通过后写入登录态 */
+  async function verifyOtp(payload: { otp_token: string; code: string }) {
+    const result = await verifyOtpApi(payload)
+    applySession(result)
+    return result
+  }
+
+  function applySession(result: LoginResult) {
     token.value = result.access_token
     setTokens(result.access_token, result.refresh_token)
     userInfo.value = result.user
     permissions.value = result.permissions || []
     roles.value = result.roles || []
-    return result
   }
 
   async function fetchProfile() {
@@ -74,6 +88,7 @@ export const useUserStore = defineStore('user', () => {
     hasPermission,
     hasAllPermissions,
     login,
+    verifyOtp,
     fetchProfile,
     logout,
     reset

@@ -33,6 +33,8 @@ export interface UserInfo {
   mute_reason?: string | null
   muted_until?: string | null
   muted?: boolean
+  /** 是否已启用两步验证（只暴露状态，密钥不出服务端） */
+  otp_enabled?: boolean
   /** 头像地址，未上传时为 null */
   avatar_url: string | null
   last_login_at: string | null
@@ -112,6 +114,14 @@ export interface LoginResult {
   roles: string[]
   permissions: string[]
 }
+
+/** 密码正确但账号开启了两步验证：需要拿 otp_token 再验一次动态码 */
+export interface OtpChallenge {
+  otp_required: true
+  otp_token: string
+}
+
+export type LoginResponse = LoginResult | OtpChallenge
 
 export type NoteSectionType = 'plane' | 'driving' | 'walking' | 'none'
 

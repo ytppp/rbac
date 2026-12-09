@@ -31,7 +31,7 @@
             </div>
           </template>
 
-          <el-form ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="handleSubmit">
+          <el-form v-if="!otpStep" ref="formRef" :model="form" :rules="rules" label-position="top" @keyup.enter="handleSubmit">
             <el-form-item label="邮箱" prop="email">
               <el-input v-model="form.email" placeholder="请输入邮箱" :prefix-icon="Message" clearable />
             </el-form-item>
@@ -53,7 +53,34 @@
             </el-form-item>
           </el-form>
 
-          <el-alert type="info" :closable="false" class="demo-alert" show-icon>
+          <!-- 第二步：账号开启了两步验证，输入动态码或恢复码 -->
+          <el-form
+            v-else
+            ref="otpFormRef"
+            :model="otpForm"
+            :rules="otpRules"
+            label-position="top"
+            @keyup.enter="handleVerifyOtp"
+          >
+            <el-alert type="info" :closable="false" show-icon class="otp-alert">
+              <template #title>
+                该账号已开启两步验证，请输入验证器上的 6 位动态码；设备丢失时可输入恢复码。
+              </template>
+            </el-alert>
+
+            <el-form-item label="动态验证码 / 恢复码" prop="code">
+              <el-input v-model="otpForm.code" placeholder="6 位动态码或恢复码" :prefix-icon="Key" clearable />
+            </el-form-item>
+
+            <el-form-item>
+              <el-button type="primary" :loading="loading" class="login-button" @click="handleVerifyOtp">
+                验 证
+              </el-button>
+              <el-button link class="otp-back" @click="backToPassword">返回重新登录</el-button>
+            </el-form-item>
+          </el-form>
+
+          <el-alert v-if="!otpStep" type="info" :closable="false" class="demo-alert" show-icon>
             <template #title>
               <div class="demo-title">演示账号</div>
               <div class="demo-accounts">
@@ -73,7 +100,7 @@ import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormInstance, FormRules } from 'element-plus'
-import { Lock, Message } from '@element-plus/icons-vue'
+import { Key, Lock, Message } from '@element-plus/icons-vue'
 import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
 
@@ -85,12 +112,18 @@ const userStore = useUserStore()
 const permissionStore = usePermissionStore()
 
 const formRef = ref<FormInstance>()
+const otpFormRef = ref<FormInstance>()
 const loading = ref(false)
+// 已通过密码校验、等待两步验证时，保存一次性挑战票据
+const otpStep = ref(false)
+const otpToken = ref('')
 
 const form = reactive({
   email: 'admin@example.com',
   password: 'Admin@123456'
 })
+
+const otpForm = reactive({ code: '' })
 
 const rules: FormRules = {
   email: [
@@ -98,6 +131,10 @@ const rules: FormRules = {
     { type: 'email', message: '邮箱格式不正确', trigger: 'blur' }
   ],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
+}
+
+const otpRules: FormRules = {
+  code: [{ required: true, message: '请输入动态验证码或恢复码', trigger: 'blur' }]
 }
 
 async function handleSubmit() {
@@ -108,16 +145,52 @@ async function handleSubmit() {
 
   loading.value = true
   try {
-    await userStore.login({ email: form.email, password: form.password })
-    permissionStore.reset()
-    ElMessage.success('登录成功')
-    const redirect = (route.query.redirect as string) || '/'
-    await router.replace(redirect)
+    const result = await userStore.login({ email: form.email, password: form.password })
+    // 账号开启两步验证：不签发 token，先拿挑战票据进入验证码环节
+    if ('otp_required' in result) {
+      otpToken.value = result.otp_token
+      otpForm.code = ''
+      otpStep.value = true
+      ElMessage.info('请输入两步验证码完成登录')
+      return
+    }
+    await finishLogin()
   } catch {
     // 错误提示已在 axios 拦截器中统一处理
   } finally {
     loading.value = false
   }
+}
+
+async function handleVerifyOtp() {
+  if (!otpFormRef.value || !otpToken.value) return
+
+  const valid = await otpFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  loading.value = true
+  try {
+    await userStore.verifyOtp({ otp_token: otpToken.value, code: otpForm.code.trim() })
+    await finishLogin()
+  } catch {
+    // 验证码错误时停留在当前步骤，便于重试
+  } finally {
+    loading.value = false
+  }
+}
+
+/** 返回密码步骤：挑战票据作废，重新走一遍登录 */
+function backToPassword() {
+  otpStep.value = false
+  otpToken.value = ''
+  otpForm.code = ''
+}
+
+async function finishLogin() {
+  permissionStore.reset()
+  ElMessage.success('登录成功')
+  const redirect = (route.query.redirect as string) || '/'
+  await router.replace(redirect)
 }
 </script>
 
@@ -324,6 +397,18 @@ async function handleSubmit() {
   font-size: 12px;
   line-height: 1.8;
   color: var(--c-ink-2);
+}
+
+/* 两步验证步骤 */
+.otp-alert {
+  margin-bottom: 16px;
+  border-radius: 12px !important;
+  line-height: 1.6;
+}
+
+.otp-back {
+  margin-top: 4px;
+  color: var(--c-ink-3);
 }
 
 /* 窄屏：两栏变单栏 */
