@@ -52,3 +52,42 @@
   - 验收：`npm run build` 通过。
 - [x] C5 回归验证：`bundle exec rspec` + `npm run build`
   - 验收：后端 0 failure，前端构建成功。
+
+## 阶段 D：稳定性与账号安全（上线前加固）
+
+- [x] D1 图片直传与历史素材迁移对象存储（aff2c12）
+  - 验收：后台新增图片走浏览器直传；`rake uploads:migrate_to_s3` 可重复执行。
+- [x] D2 JWT 即时吊销 + 密码策略强化（c5c486f）
+  - 验收：改密 / 封禁后旧 access、refresh token 立即失效。
+- [x] D3 慢 SQL / 慢请求分级告警与探活指标（cf418b7）
+  - 验收：超阈值写 `[slow-request]` / `[slow-sql]` 日志；`/health` 队列积压返回 503。
+- [x] D4 高频查询索引与列表缓存（c321fa6）
+  - 验收：列表接口命中索引，重复查询走缓存。
+- [x] D5 后台 TOTP 两步验证（0459752）
+  - 验收：扫码绑定、动态码校验、恢复码一次性可用。
+- [x] D6 高权限账号强制绑定两步验证（63430a3）
+  - 验收：超管与 `system:*` 账号未绑定时业务接口 403，绑定相关接口放行。
+- [x] D7 新设备 / 新 IP 异常登录邮件提醒（1043ff1）
+  - 验收：异常登录异步发信，后台登录日志可筛选未处理项。
+- [x] D8 Passkey 免密登录（376a9c9）
+  - 验收：注册 / 登录挑战流程完整，单账号最多 5 个 Passkey。
+- [x] D9 两步验证仅生产启用（5f72eaf）
+  - 验收：`OTP_ENABLED` 默认取 `Rails.env.production?`，开发环境登录不要求动态码。
+- [x] D10 已绑定 Passkey 视为满足强认证（01db065）
+  - 验收：绑定 Passkey 的高权限账号不再强制 TOTP，`otp_setup_required=false`。
+- [x] D11 登录设备会话管理与远程下线（ea4314e）
+  - 验收：JWT 带 `sid`，个人中心可查看设备、单台下线、下线其他全部设备；下线后该 token 立即 401。
+- [x] D12 敏感操作安全通知邮件（bcc7e3b）
+  - 验收：改密、换邮箱、Passkey 绑定解绑、两步验证开关与恢复码重生成均异步发信。
+- [x] D13 安全活动时间线（edb64fc）
+  - 验收：`GET /profile/security_events` 返回本人最近 20 条；admin 个人中心时间线卡片可用。
+- [x] D14 会话与安全流水清理（2ce2074、4fb031d）
+  - 验收：`rake sessions:cleanup`、`rake security_events:cleanup` 可用；管理员重置两步验证会通知本人并留痕。
+
+## 阶段 E：后续待办（未开始）
+
+- [ ] E1 社区端安全中心：登录设备列表与下线、安全活动时间线（接口已具备，前端未做）
+- [ ] E2 登录日志关联会话：`login_logs` 增加 `sid`，异常登录可直接定位并下线设备
+- [ ] E3 Rubocop 基线治理：生成 `.rubocop_todo.yml`，CI 只拦新增问题（存量 4786 条）
+- [ ] E4 生产部署清单：README 补部署章节，落地 SMTP 实发、清理任务 cron、`health:monitor` 定时调用
+- [ ] E5 e2e 覆盖安全链路：Passkey、两步验证、设备下线、安全活动时间线

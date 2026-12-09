@@ -209,3 +209,70 @@ end
    - 超管登录 → 系统管理 → 操作日志，能按动作 / 对象 / 日期筛选，能看到刚才的用户编辑记录。
    - 举报管理 → 查看详情能看到全文；选择「警告作者」后，作者与举报人各自收到站内通知。
    - 审核队列 → 勾选多条批量通过；超时项有标识；仅看超时可过滤；审核统计有数据。
+
+---
+
+# 阶段 2：稳定性与账号安全（已实施）
+
+## 令牌设计
+
+- 三类 token：`access`（默认 2 小时，`JWT_ACCESS_EXPIRE_HOURS`）、`refresh`（默认 7 天，`JWT_REFRESH_EXPIRE_DAYS`）、`otp` 登录挑战票据（默认 5 分钟，`OTP_TOKEN_MINUTES`）。
+- payload 字段：`user_id`、`type`、`jti`、`iat`、`exp`、`ver`、`sid`。
+- `ver` 对应 `users.token_version`：改密、管理员重置密码、封禁时自增，已签发 token 立即作废。
+- `sid` 对应 `user_sessions.sid`：每次登录建一条会话，请求时校验会话存在且未撤销；下线设备即吊销该会话。
+- 升级说明：没有 `sid` 的历史 token 一律拒绝，发布后需重新登录一次。
+
+## 数据模型
+
+| 表 | 关键字段 | 说明 |
+| --- | --- | --- |
+| `user_sessions` | `sid`（唯一）、`ip`、`user_agent`、`last_seen_at`、`revoked_at` | 登录设备；活跃时间按分钟节流写入 |
+| `security_events` | `action`、`detail`、`ip` | 安全活动流水，保留 90 天 |
+| `webauthn_credentials` | `external_id`、`public_key`、`sign_count`、`nickname`、`last_used_at` | Passkey，单账号最多 5 个 |
+
+`security_events.action` 取值：`login`、`password_change`、`password_reset`、`email_change`、`passkey_add`、`passkey_remove`、`otp_enable`、`otp_disable`、`otp_recovery`。
+
+## 接口
+
+| 方法 | 路径 | 说明 |
+| --- | --- | --- |
+| POST | `/auth/passkey/options` | Passkey 登录挑战 |
+| POST | `/auth/passkey/verify` | Passkey 登录校验，通过后直接发 token |
+| GET / POST | `/profile/passkeys` | Passkey 列表 / 注册结果提交 |
+| POST | `/profile/passkeys/options` | Passkey 注册挑战 |
+| DELETE | `/profile/passkeys/:id` | 解绑 Passkey |
+| POST | `/profile/otp/setup` | 生成密钥与二维码 |
+| POST | `/profile/otp/confirm` | 校验动态码并启用，返回恢复码 |
+| DELETE | `/profile/otp` | 关闭两步验证 |
+| POST | `/profile/otp/recovery_codes` | 重新生成恢复码 |
+| GET | `/profile/sessions` | 登录设备列表（标记当前设备） |
+| DELETE | `/profile/sessions/:id` | 下线指定设备 |
+| DELETE | `/profile/sessions` | 下线除当前设备外的全部设备 |
+| GET | `/profile/security_events` | 最近 20 条安全活动（倒序，仅本人） |
+| PATCH | `/users/:id/otp/reset` | 管理员重置他人两步验证（通知本人 + 审计日志 + 安全活动） |
+
+## 策略与开关
+
+- 高权限账号（超管或持有 `system:*` 权限）未开启两步验证时，业务接口返回 403，只放行 `me/logout`、个人资料与密码、OTP 绑定、菜单等白名单接口。
+- 已绑定 Passkey 的高权限账号视为满足强认证，不再强制绑定 TOTP（`otp_setup_required=false`）。
+- `OTP_ENABLED` 默认取 `Rails.env.production?`：开发 / 测试不强制，生产默认开启。
+- 通知类开关：`LOGIN_ALERT_ENABLED`（异常登录）、`SECURITY_NOTICE_ENABLED`（敏感操作），关闭后只停发邮件，站内记录与审计日志不受影响。
+- Passkey 依赖 `WEBAUTHN_ORIGINS`、`WEBAUTHN_RP_ID`、`WEBAUTHN_RP_NAME`。
+
+## 定时任务
+
+| 命令 | 说明 |
+| --- | --- |
+| `rake sessions:cleanup` | 删除 30 天前撤销的会话，以及超过 refresh 有效期无请求的会话 |
+| `rake security_events:cleanup` | 删除 90 天前的安全活动流水 |
+
+## 管理端
+
+- 登录页：密码通过后进入两步验证步骤；支持「使用 Passkey 登录」。
+- 个人中心：两步验证、Passkey 管理、登录设备（含当前设备标记与下线）、最近安全活动时间线。
+
+## 验证
+
+1. `docker compose exec api bundle exec rspec`（328 examples, 0 failures）。
+2. `docker compose exec admin npm run lint` + `npm run build`。
+3. 开发环境实测：登录不再要求动态码；生产（或 `OTP_ENABLED=true`）高权限账号强制绑定。
