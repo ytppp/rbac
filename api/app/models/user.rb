@@ -10,6 +10,9 @@ class User < ApplicationRecord
 
   has_many :roles, through: :user_roles
 
+  # 登录设备会话：下线一台设备就是吊销一条记录
+  has_many :user_sessions, dependent: :destroy
+
   # Passkey 设备凭证：删除用户时一并清理
   has_many :webauthn_credentials, dependent: :destroy
 
@@ -357,6 +360,8 @@ class User < ApplicationRecord
   # 在同一个事务内递增版本号，避免密码已改、旧 token 仍可用的时间窗
   def revoke_issued_tokens
     self.token_version += 1
+    # 改密 / 封禁后所有在线设备一并下线，避免设备列表里还留着能用的旧会话
+    user_sessions.active.update_all(revoked_at: Time.current)
   end
 
   def sync_notes_author_name

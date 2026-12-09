@@ -27,7 +27,7 @@ module Api
 
       private
 
-      attr_reader :current_user
+      attr_reader :current_user, :current_session
 
       # ---------- 认证 ----------
 
@@ -40,11 +40,17 @@ module Api
         raise AuthError, "账号不存在，请重新登录" if @current_user.nil?
         # token 版本号不一致 = 改密 / 封禁等操作已吊销旧凭证
         raise AuthError, "登录状态已失效，请重新登录" unless token_version_match?(@current_user, payload)
+        # 会话不存在或已被下线（主动退出 / 其他设备下线）都视为登录失效
+        @current_session = active_session_for(@current_user, payload)
+        raise AuthError, "登录状态已失效，请重新登录" if @current_session.nil?
+
         # 已禁用的账号即使 token 未过期也不允许访问；临时封禁到期则自动解禁
         if @current_user.disabled?
           @current_user.lift_expired_ban!
           raise AuthError, "账号已被禁用，请联系管理员" if @current_user.disabled?
         end
+
+        @current_session.touch_seen!
 
         # 高权限账号必须先完成强认证（两步验证或 Passkey），否则只能停在绑定流程里
         enforce_otp_setup!
@@ -76,8 +82,13 @@ module Api
           @current_user.lift_expired_ban!
           @current_user = nil if @current_user.disabled?
         end
+        if @current_user
+          @current_session = active_session_for(@current_user, payload)
+          @current_user = nil if @current_session.nil?
+        end
       rescue AuthError
         @current_user = nil
+        @current_session = nil
       end
 
       # 旧 token 没有 ver 字段时按 0 处理，未升过版本的老用户仍然有效
@@ -85,17 +96,36 @@ module Api
         JsonWebToken.token_version_of(payload) == user.token_version.to_i
       end
 
+      # token 必须对应一条未下线的会话；没有 sid 的旧 token 直接拒绝
+      def active_session_for(user, payload)
+        sid = payload[:sid].to_s
+        return nil if sid.blank?
+
+        UserSession.active.find_by(sid: sid, user_id: user.id)
+      end
+
+      # 登录成功时创建会话：设备信息落库，sid 同时写进 access / refresh token
+      def start_session(user)
+        UserSession.create!(
+          user: user,
+          sid: SecureRandom.uuid,
+          ip: request.remote_ip,
+          user_agent: request.user_agent,
+          last_seen_at: Time.current
+        )
+      end
+
       # 登录成功后的统一会话响应：密码、两步验证、Passkey 三条链路共用
-      def session_payload(user)
+      def session_payload(user, session)
         {
-          access_token: JsonWebToken.encode_access(user.id, token_version: user.token_version),
-          refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version),
+          access_token: JsonWebToken.encode_access(user.id, token_version: user.token_version, sid: session.sid),
+          refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version, sid: session.sid),
           token_type: "Bearer",
           expires_in: JsonWebToken.access_expire_in.to_i,
           user: UserSerializer.render(user),
           roles: user.role_codes,
           permissions: user.permission_codes,
-          # 高权限账号未绑定两步验证时为 true，前端据此强制进入绑定流程
+          # 高权限账号未完成强认证时为 true，前端据此强制进入绑定流程
           otp_setup_required: user.otp_setup_required?
         }
       end

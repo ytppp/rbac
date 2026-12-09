@@ -5,7 +5,7 @@ RSpec.describe "Token 续期", type: :request do
 
   describe "POST /api/v1/auth/refresh" do
     it "用 refresh token 换发新的一对 token" do
-      refresh_token = JsonWebToken.encode_refresh(user.id)
+      refresh_token = JsonWebToken.encode_refresh(user.id, token_version: user.token_version, sid: session_for(user).sid)
 
       post "/api/v1/auth/refresh", params: { refresh_token: refresh_token }
 
@@ -22,7 +22,7 @@ RSpec.describe "Token 续期", type: :request do
     end
 
     it "被禁用的账号不能续期" do
-      refresh_token = JsonWebToken.encode_refresh(user.id)
+      refresh_token = JsonWebToken.encode_refresh(user.id, token_version: user.token_version, sid: session_for(user).sid)
       user.update!(status: :disabled)
 
       post "/api/v1/auth/refresh", params: { refresh_token: refresh_token }
@@ -32,7 +32,7 @@ RSpec.describe "Token 续期", type: :request do
   end
 
   it "refresh token 不能当作 access token 访问业务接口" do
-    refresh_token = JsonWebToken.encode_refresh(user.id)
+    refresh_token = JsonWebToken.encode_refresh(user.id, sid: session_for(user).sid)
 
     get "/api/v1/auth/me", headers: { "Authorization" => "Bearer #{refresh_token}" }
 

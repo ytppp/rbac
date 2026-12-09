@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_09_000002) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_09_000003) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_trgm"
   enable_extension "plpgsql"
@@ -306,6 +306,20 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000002) do
     t.index ["user_id"], name: "index_user_roles_on_user_id"
   end
 
+  create_table "user_sessions", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "sid", null: false
+    t.string "ip"
+    t.string "user_agent"
+    t.datetime "last_seen_at"
+    t.datetime "revoked_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["sid"], name: "index_user_sessions_on_sid", unique: true
+    t.index ["user_id", "revoked_at"], name: "index_user_sessions_on_user_id_and_revoked_at"
+    t.index ["user_id"], name: "index_user_sessions_on_user_id"
+  end
+
   create_table "users", force: :cascade do |t|
     t.string "email", null: false
     t.string "name", null: false
@@ -373,5 +387,6 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000002) do
   add_foreign_key "role_permissions", "roles", on_delete: :cascade
   add_foreign_key "user_roles", "roles", on_delete: :cascade
   add_foreign_key "user_roles", "users", on_delete: :cascade
+  add_foreign_key "user_sessions", "users"
   add_foreign_key "webauthn_credentials", "users"
 end

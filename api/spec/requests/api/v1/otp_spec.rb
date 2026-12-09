@@ -225,7 +225,8 @@ RSpec.describe "Api::V1::Otp", type: :request do
 
     # 强制策略用例要绕过 auth_headers 里的自动绑定，手工构造 token
     def raw_headers(target)
-      token = JsonWebToken.encode_access(target.id, token_version: target.token_version)
+      session = session_for(target)
+      token = JsonWebToken.encode_access(target.id, token_version: target.token_version, sid: session.sid)
       { "Authorization" => "Bearer #{token}" }
     end
 
@@ -306,7 +307,8 @@ RSpec.describe "Api::V1::Otp", type: :request do
 
     # 绕过 auth_headers 的自动绑定，直接验证强制策略是否失效
     def raw_headers(target)
-      token = JsonWebToken.encode_access(target.id, token_version: target.token_version)
+      session = session_for(target)
+      token = JsonWebToken.encode_access(target.id, token_version: target.token_version, sid: session.sid)
       { "Authorization" => "Bearer #{token}" }
     end
 

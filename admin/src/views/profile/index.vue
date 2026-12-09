@@ -154,6 +154,51 @@
 
     <el-card shadow="never" class="section-card">
       <template #header>
+        <div class="card-header">
+          <span>登录设备</span>
+          <el-tag type="info" size="small">在线 {{ sessions.length }} 台</el-tag>
+        </div>
+      </template>
+
+      <p class="otp-hint">
+        这里列出当前账号仍可使用的登录会话。发现陌生设备时可直接下线；
+        修改密码或退出登录也会让对应设备立即失效。
+      </p>
+
+      <el-table v-if="sessions.length" :data="sessions" border size="small">
+        <el-table-column label="设备" min-width="170">
+          <template #default="{ row }">
+            <span>{{ describeDevice(row.user_agent) }}</span>
+            <el-tag v-if="row.current" size="small" type="success" class="current-tag">当前设备</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="IP" width="140">
+          <template #default="{ row }">{{ row.ip || '—' }}</template>
+        </el-table-column>
+        <el-table-column label="最近活跃" width="170">
+          <template #default="{ row }">{{ row.last_seen_at ? formatTime(row.last_seen_at) : '—' }}</template>
+        </el-table-column>
+        <el-table-column label="登录时间" width="170">
+          <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <span v-if="row.current" class="muted">当前</span>
+            <el-button v-else link type="danger" @click="handleRevokeSession(row)">下线</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="otp-actions">
+        <el-button :loading="sessionLoading" @click="loadSessions">刷新列表</el-button>
+        <el-button type="danger" plain :disabled="sessions.length <= 1" @click="handleRevokeOtherSessions">
+          下线其他设备
+        </el-button>
+      </div>
+    </el-card>
+
+    <el-card shadow="never" class="section-card">
+      <template #header>
         <span>我的角色与权限</span>
       </template>
 
@@ -275,6 +320,12 @@ import {
   fetchRegistrationOptions,
   type PasskeyItem
 } from '@/api/passkey'
+import {
+  fetchSessions,
+  revokeOtherSessions,
+  revokeSession,
+  type LoginSession
+} from '@/api/session'
 import { compressImage } from '@/utils/image'
 import { formatTime } from '@/utils/format'
 import { usePermissionStore } from '@/stores/permission'
@@ -587,7 +638,8 @@ async function handleAddPasskey() {
       challenge_token,
       nickname: nickname.trim() || undefined
     })
-    await loadPasskeys()
+    // 绑定 Passkey 后强制策略即解除，刷新登录态让路由守卫放行
+    await Promise.all([loadPasskeys(), userStore.fetchProfile()])
     ElMessage.success('Passkey 已绑定')
   } catch {
     // 接口错误已统一提示
@@ -606,10 +658,92 @@ async function handleDeletePasskey(row: PasskeyItem) {
 
   try {
     await deletePasskey(row.id)
-    await loadPasskeys()
+    // 解绑最后一个 Passkey 后可能重新触发强制策略，同步刷新登录态
+    await Promise.all([loadPasskeys(), userStore.fetchProfile()])
     ElMessage.success('已解绑')
   } catch {
     // 错误提示已统一处理
+  }
+}
+
+// ---------- 登录设备 ----------
+
+const sessions = ref<LoginSession[]>([])
+const sessionLoading = ref(false)
+
+// User-Agent 太长，列表里只展示系统与浏览器
+function describeDevice(userAgent: string | null) {
+  if (!userAgent) return '未知设备'
+
+  const system = /Windows/i.test(userAgent)
+    ? 'Windows'
+    : /iPhone|iPad|iPod/i.test(userAgent)
+      ? 'iOS'
+      : /Android/i.test(userAgent)
+        ? 'Android'
+        : /Mac OS X/i.test(userAgent)
+          ? 'macOS'
+          : /Linux/i.test(userAgent)
+            ? 'Linux'
+            : '未知系统'
+  const browser = /Edg\//i.test(userAgent)
+    ? 'Edge'
+    : /Chrome\//i.test(userAgent)
+      ? 'Chrome'
+      : /Firefox\//i.test(userAgent)
+        ? 'Firefox'
+        : /Safari\//i.test(userAgent)
+          ? 'Safari'
+          : ''
+  return browser ? `${system} · ${browser}` : system
+}
+
+async function loadSessions() {
+  sessionLoading.value = true
+  try {
+    const result = await fetchSessions()
+    sessions.value = result.items
+  } catch {
+    // 错误提示已统一处理
+  } finally {
+    sessionLoading.value = false
+  }
+}
+
+async function handleRevokeSession(row: LoginSession) {
+  const confirmed = await ElMessageBox.confirm(
+    `确认下线「${describeDevice(row.user_agent)}」？该设备需要重新登录。`,
+    '下线设备',
+    { type: 'warning', confirmButtonText: '下线', cancelButtonText: '取消' }
+  ).catch(() => false)
+  if (!confirmed) return
+
+  try {
+    await revokeSession(row.id)
+    await loadSessions()
+    ElMessage.success('已下线该设备')
+  } catch {
+    // 错误提示已统一处理
+  }
+}
+
+async function handleRevokeOtherSessions() {
+  const confirmed = await ElMessageBox.confirm(
+    '将下线除当前设备外的所有登录会话，其他设备需要重新登录。',
+    '下线其他设备',
+    { type: 'warning', confirmButtonText: '全部下线', cancelButtonText: '取消' }
+  ).catch(() => false)
+  if (!confirmed) return
+
+  sessionLoading.value = true
+  try {
+    const result = await revokeOtherSessions()
+    await loadSessions()
+    ElMessage.success(`已下线其他 ${result.count} 个设备`)
+  } catch {
+    // 错误提示已统一处理
+  } finally {
+    sessionLoading.value = false
   }
 }
 
@@ -628,7 +762,7 @@ onMounted(async () => {
   if (!userStore.userInfo) {
     await userStore.fetchProfile()
   }
-  await loadPasskeys()
+  await Promise.all([loadPasskeys(), loadSessions()])
   profileForm.email = userStore.userInfo?.email || ''
   profileForm.name = userStore.userInfo?.name || ''
 
@@ -654,6 +788,10 @@ onMounted(async () => {
 
 .tag-gap {
   margin: 0 8px 8px 0;
+}
+
+.current-tag {
+  margin-left: 6px;
 }
 
 .avatar-row {

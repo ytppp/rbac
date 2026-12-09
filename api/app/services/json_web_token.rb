@@ -42,12 +42,13 @@ class JsonWebToken
     end
 
     # ver 是用户当前的 token 版本号：服务端比对不一致即视为已吊销
-    def encode_access(user_id, token_version: 0)
-      build_token(user_id, type: ACCESS_TYPE, ttl: access_expire_in, token_version: token_version)
+    # sid 是登录会话标识：用来支持单设备下线，otp 票据不带
+    def encode_access(user_id, token_version: 0, sid: nil)
+      build_token(user_id, type: ACCESS_TYPE, ttl: access_expire_in, token_version: token_version, sid: sid)
     end
 
-    def encode_refresh(user_id, token_version: 0)
-      build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in, token_version: token_version)
+    def encode_refresh(user_id, token_version: 0, sid: nil)
+      build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in, token_version: token_version, sid: sid)
     end
 
     # 挑战票据里带 ver：密码分期后改密会立刻作废尚未完成的验证流程
@@ -77,7 +78,7 @@ class JsonWebToken
 
     private
 
-    def build_token(user_id, type:, ttl:, token_version: 0)
+    def build_token(user_id, type:, ttl:, token_version: 0, sid: nil)
       now = Time.current
       payload = {
         user_id: user_id,
@@ -87,6 +88,7 @@ class JsonWebToken
         exp: (now + ttl).to_i,
         ver: token_version.to_i
       }
+      payload[:sid] = sid if sid.present?
       JWT.encode(payload, secret_key, ALGORITHM)
     end
   end

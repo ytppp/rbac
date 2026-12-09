@@ -107,4 +107,12 @@ FactoryBot.define do
     sign_count { 0 }
     nickname { "我的设备" }
   end
+
+  factory :user_session do
+    user
+    sequence(:sid) { |n| "sid-#{n}" }
+    ip { "127.0.0.1" }
+    user_agent { "RSpec" }
+    last_seen_at { Time.current }
+  end
 end

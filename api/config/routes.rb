@@ -160,6 +160,11 @@ Rails.application.routes.draw do
       post   "profile/passkeys/options", to: "webauthn#registration_options"
       delete "profile/passkeys/:id",     to: "webauthn#destroy"
 
+      # 登录设备管理：列表、下线其他全部设备、单设备下线
+      get    "profile/sessions",     to: "sessions#index"
+      delete "profile/sessions",     to: "sessions#destroy_others"
+      delete "profile/sessions/:id", to: "sessions#destroy"
+
       resources :users, only: %i[index show create update destroy] do
         member do
           patch :status

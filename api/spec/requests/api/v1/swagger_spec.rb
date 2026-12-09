@@ -49,7 +49,7 @@ RSpec.describe "Tracemark API V1", type: :request, swagger_doc: "v1/swagger.yaml
       }
 
       response "200", "换发新的一对 token" do
-        let(:refresh) { { refresh_token: JsonWebToken.encode_refresh(user.id) } }
+        let(:refresh) { { refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version, sid: session_for(user).sid) } }
 
         run_test!
       end
@@ -115,7 +115,7 @@ RSpec.describe "Tracemark API V1", type: :request, swagger_doc: "v1/swagger.yaml
       }
 
       response "201", "举报成功" do
-        let(:Authorization) { "Bearer #{JsonWebToken.encode_access(user.id)}" }
+        let(:Authorization) { "Bearer #{JsonWebToken.encode_access(user.id, sid: session_for(user).sid)}" }
         let(:id) { create(:note).id }
         let(:report) { { reason: "spam" } }
 

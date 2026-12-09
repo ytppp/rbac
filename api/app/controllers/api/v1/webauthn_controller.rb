@@ -130,7 +130,7 @@ module Api
         )
         user.update_column(:last_login_at, Time.current)
 
-        render json: session_payload(user)
+        render json: session_payload(user, start_session(user))
       rescue WebAuthn::Error
         passkey_failure(user, "Passkey 验证失败，请重试或使用密码登录")
       end

@@ -24,7 +24,7 @@ RSpec.describe "Token 吊销", type: :request do
     end
 
     it "旧 refresh token 不能续期" do
-      refresh_token = JsonWebToken.encode_refresh(user.id, token_version: user.token_version)
+      refresh_token = JsonWebToken.encode_refresh(user.id, token_version: user.token_version, sid: session_for(user).sid)
 
       patch "/api/v1/profile/password",
             params: {
