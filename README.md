@@ -461,3 +461,54 @@ docker compose exec -e RAILS_ENV=test api bundle exec rspec
 ```
 
 已包含：登录成功 / 密码错误 / 账号禁用、无 token 访问、权限码校验通过 / 403、超级管理员旁路、超管账号保护与越权提权拦截，以及内容接口的公开访问、字段契约、频道过滤、关键词搜索与排序等用例。
+
+## 十一、生产部署清单
+
+### 1. 前置条件
+
+- 宿主机安装 Docker 与 Compose；三个对外域名（主站 / 后台）已解析。
+- TLS 与反向代理由宿主机 nginx 或 Caddy 终止，转发的内网地址固定为：
+  - `/` → `127.0.0.1:3001`（社区端 SSR）
+  - `/api`、`/uploads` → `127.0.0.1:3000`（Rails）
+  - 后台域名 → `127.0.0.1:8080`（管理端静态站）
+
+### 2. 首次部署
+
+```bash
+cp .env.production.example .env.production   # 填真实值，该文件不入库
+docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+docker compose -f docker-compose.prod.yml ps  # 所有服务应为 healthy
+curl -fsS http://127.0.0.1:3000/health        # 返回 200 即通过
+```
+
+`api` 容器启动时会自动执行 `db:prepare` 与幂等的 `db:seed`（`RUN_SEEDS=1`），无需手工迁移。
+
+必填项检查：
+
+- `SECRET_KEY_BASE`（`openssl rand -hex 64`）、`JWT_SECRET`（`openssl rand -hex 32`）、`DB_PASSWORD`、`REDIS_PASSWORD`
+- `ADMIN_EMAIL` / `ADMIN_PASSWORD`（留空则不创建超管；首次登录后立即改密）
+- `OTP_ENABLED=true`，并确认 `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_ID` 与实际后台域名一致
+- `CORS_ORIGINS`、`PUBLIC_API_ORIGIN`、`PUBLIC_UPLOAD_BASE`、`SITE_BASE`、`ADMIN_BASE`
+- `SMTP_*` 与 `MAIL_FROM`：未配置时邮件只写容器内 `tmp/mails`，不会真正发出
+- `UPLOAD_DRIVER=s3` 时补齐 `S3_*`，并在存储桶上配置 CORS（允许 `PUT`，来源为后台与主站域名）
+
+上线后先做两件事：超管登录 → 个人中心绑定两步验证 / Passkey；用「忘记密码」走一遍真实收信。
+
+### 3. 定时任务（宿主机 crontab）
+
+```bash
+# 每 5 分钟探活：队列积压或接口异常时写告警并返回非 0
+*/5 * * * * cd /opt/tracemark && docker compose -f docker-compose.prod.yml exec -T api bundle exec rake health:monitor
+# 每日清理失效会话与过期安全流水
+15 3 * * * cd /opt/tracemark && docker compose -f docker-compose.prod.yml exec -T api bundle exec rake sessions:cleanup
+20 3 * * * cd /opt/tracemark && docker compose -f docker-compose.prod.yml exec -T api bundle exec rake security_events:cleanup
+```
+
+建议把输出重定向到日志文件，便于回溯任务是否真的执行。
+
+### 4. 上线检查与回滚
+
+- 安全：确认 https 跳转、`/health` 已接入监控、`.env.production` 权限收紧、初始密码已修改。
+- 数据：`pg_dump` 每日备份数据库，`uploads_data` 卷与对象存储桶按保留策略备份。
+- 图片迁移：本地图片转对象存储前先执行 `DRY_RUN=true` 演练，确认数量后再实跑 `rake uploads:migrate_to_s3`。
+- 回滚：镜像 tag 用 commit sha（`IMAGE_TAG`），回滚时改回上一个 tag 重新 `up -d`；数据库迁移不可自动回退，涉及结构变更前先备份。
