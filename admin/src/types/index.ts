@@ -113,6 +113,8 @@ export interface LoginResult {
   user: UserInfo
   roles: string[]
   permissions: string[]
+  /** 高权限账号未绑定两步验证时为 true，需先完成绑定 */
+  otp_setup_required?: boolean
 }
 
 /** 密码正确但账号开启了两步验证：需要拿 otp_token 再验一次动态码 */
@@ -204,6 +206,8 @@ export interface ProfileResult {
   user: UserInfo
   roles: string[]
   permissions: string[]
+  /** 高权限账号未绑定两步验证时为 true */
+  otp_setup_required?: boolean
 }
 
 /** 审核流水条目（时间线上的一条记录） */

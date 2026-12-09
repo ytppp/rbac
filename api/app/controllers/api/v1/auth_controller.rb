@@ -156,7 +156,8 @@ module Api
         render json: {
           user: UserSerializer.render(current_user),
           roles: current_user.role_codes,
-          permissions: current_user.permission_codes
+          permissions: current_user.permission_codes,
+          otp_setup_required: current_user.otp_setup_required?
         }
       end
 
@@ -193,7 +194,9 @@ module Api
           expires_in: JsonWebToken.access_expire_in.to_i,
           user: UserSerializer.render(user),
           roles: user.role_codes,
-          permissions: user.permission_codes
+          permissions: user.permission_codes,
+          # 高权限账号未绑定两步验证时为 true，前端据此强制进入绑定流程
+          otp_setup_required: user.otp_setup_required?
         }
       end
     end

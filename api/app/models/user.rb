@@ -73,6 +73,8 @@ class User < ApplicationRecord
   # 容忍客户端与服务端 ±30 秒的时钟偏差
   OTP_DRIFT_SECONDS = 30
   OTP_RECOVERY_CODE_COUNT = 10
+  # 持有 system:* 权限的账号视为高权限账号，必须开启两步验证
+  OTP_REQUIRED_PERMISSION_PREFIX = "system:".freeze
 
   # 已扫码但还没确认：只落了密钥，尚未启用
   def otp_configured?
@@ -85,6 +87,15 @@ class User < ApplicationRecord
 
   def otp_issuer
     ENV["OTP_ISSUER"].presence || OTP_ISSUER_FALLBACK
+  end
+
+  # 高权限账号（超管或持有 system:* 权限）未开启两步验证时必须先绑定。
+  # 已启用的账号不再拦截；普通注册用户没有 system:* 权限，不受影响。
+  def otp_setup_required?
+    return false if otp_enabled?
+    return true if super_admin?
+
+    permission_codes.any? { |code| code.start_with?(OTP_REQUIRED_PERMISSION_PREFIX) }
   end
 
   # 生成新密钥并落库，同时作废旧密钥与恢复码；启用时间留空，等确认接口再写

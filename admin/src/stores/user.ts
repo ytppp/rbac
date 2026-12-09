@@ -11,6 +11,8 @@ export const useUserStore = defineStore('user', () => {
   const userInfo = ref<UserInfo | null>(null)
   const permissions = ref<string[]>([])
   const roles = ref<string[]>([])
+  // 高权限账号未绑定两步验证：由后端下发，前端据此强制进入绑定流程
+  const otpSetupRequired = ref(false)
 
   const isSuperAdmin = computed(() => roles.value.includes(SUPER_ADMIN_ROLE))
   const displayName = computed(() => userInfo.value?.name || userInfo.value?.email || '')
@@ -50,6 +52,7 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = result.user
     permissions.value = result.permissions || []
     roles.value = result.roles || []
+    otpSetupRequired.value = Boolean(result.otp_setup_required)
   }
 
   async function fetchProfile() {
@@ -57,6 +60,7 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = result.user
     permissions.value = result.permissions || []
     roles.value = result.roles || []
+    otpSetupRequired.value = Boolean(result.otp_setup_required)
     return result
   }
 
@@ -65,6 +69,7 @@ export const useUserStore = defineStore('user', () => {
     userInfo.value = null
     permissions.value = []
     roles.value = []
+    otpSetupRequired.value = false
     removeTokens()
   }
 
@@ -83,6 +88,7 @@ export const useUserStore = defineStore('user', () => {
     userInfo,
     permissions,
     roles,
+    otpSetupRequired,
     isSuperAdmin,
     displayName,
     hasPermission,

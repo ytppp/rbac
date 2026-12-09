@@ -76,6 +76,14 @@
         </div>
       </template>
 
+      <el-alert
+        v-if="otpSetupRequired && !otpEnabled"
+        type="warning"
+        :closable="false"
+        show-icon
+        class="otp-alert"
+        title="你的账号权限较高，必须开启两步验证后才能继续使用后台功能。"
+      />
       <p class="otp-hint">
         开启后登录后台需额外输入验证器上的 6 位动态码。设备丢失时可用恢复码登录，
         也可让超级管理员在用户管理中重置。
@@ -195,7 +203,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormInstance, FormRules } from 'element-plus'
 import {
@@ -213,6 +221,7 @@ import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
 
 const router = useRouter()
+const route = useRoute()
 const userStore = useUserStore()
 const permissionStore = usePermissionStore()
 
@@ -333,6 +342,7 @@ async function handleUpdatePassword() {
 // ---------- 两步验证 ----------
 
 const otpEnabled = computed(() => Boolean(userStore.userInfo?.otp_enabled))
+const otpSetupRequired = computed(() => userStore.otpSetupRequired)
 
 const otpSetup = reactive({
   visible: false,
@@ -487,6 +497,15 @@ onMounted(async () => {
   }
   profileForm.email = userStore.userInfo?.email || ''
   profileForm.name = userStore.userInfo?.name || ''
+
+  // 强制策略：高权限账号未绑定两步验证时，直接弹出绑定流程
+  if (userStore.otpSetupRequired && !otpEnabled.value) {
+    if (route.query.otp) {
+      // 清掉提示参数，避免再次进入本页时重复弹窗
+      router.replace({ query: {} })
+    }
+    await openOtpSetup()
+  }
 })
 </script>
 

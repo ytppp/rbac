@@ -188,6 +188,12 @@ function backToPassword() {
 
 async function finishLogin() {
   permissionStore.reset()
+  // 高权限账号必须先绑定两步验证，否则后端会拦截其他业务接口
+  if (userStore.otpSetupRequired) {
+    ElMessage.warning('你的账号权限较高，请先开启两步验证')
+    await router.replace({ path: '/profile', query: { otp: 'setup' } })
+    return
+  }
   ElMessage.success('登录成功')
   const redirect = (route.query.redirect as string) || '/'
   await router.replace(redirect)

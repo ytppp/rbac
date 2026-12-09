@@ -216,4 +216,64 @@ RSpec.describe "Api::V1::Otp", type: :request do
       expect(response).to have_http_status(:forbidden)
     end
   end
+
+  describe "高权限账号强制绑定两步验证" do
+    let(:system_role) { create(:role, permission_codes: ["system:user:list"]) }
+    let(:admin) { create(:user, email: "forced_otp@example.com", password: "Password@123") }
+
+    before { admin.roles << system_role }
+
+    # 强制策略用例要绕过 auth_headers 里的自动绑定，手工构造 token
+    def raw_headers(target)
+      token = JsonWebToken.encode_access(target.id, token_version: target.token_version)
+      { "Authorization" => "Bearer #{token}" }
+    end
+
+    it "登录响应标记 otp_setup_required" do
+      post "/api/v1/auth/login", params: { email: admin.email, password: "Password@123", client: "admin" }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["access_token"]).to be_present
+      expect(json_body["otp_setup_required"]).to be true
+    end
+
+    it "未绑定时业务接口返回 403，绑定相关接口放行" do
+      get "/api/v1/users", headers: raw_headers(admin)
+
+      expect(response).to have_http_status(:forbidden)
+      expect(json_body["error"]).to include("两步验证")
+
+      get "/api/v1/auth/me", headers: raw_headers(admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["otp_setup_required"]).to be true
+    end
+
+    it "绑定完成后恢复正常访问" do
+      admin.update_columns(otp_secret: ROTP::Base32.random, otp_enabled_at: Time.current)
+
+      get "/api/v1/users", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+
+      get "/api/v1/auth/me", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+      expect(json_body["otp_setup_required"]).to be false
+    end
+
+    it "超级管理员同样受约束" do
+      super_admin = create(:user, role_codes: [Role::SUPER_ADMIN_CODE])
+
+      get "/api/v1/users", headers: raw_headers(super_admin)
+
+      expect(response).to have_http_status(:forbidden)
+    end
+
+    it "普通注册用户不受影响" do
+      plain_user = create(:user)
+
+      get "/api/v1/me/favorites", headers: raw_headers(plain_user)
+
+      expect(response).to have_http_status(:ok)
+    end
+  end
 end
