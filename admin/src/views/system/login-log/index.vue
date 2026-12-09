@@ -92,7 +92,7 @@
             <el-tag v-else size="small" type="danger" effect="plain">待处理</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="170" fixed="right">
+        <el-table-column label="操作" width="200" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
               <el-button
