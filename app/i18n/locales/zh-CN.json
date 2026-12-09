@@ -10,6 +10,7 @@
     "login": "登录",
     "logout": "退出登录",
     "profile": "个人中心",
+    "security": "账号安全",
     "me": "我"
   },
   "home": {
@@ -345,6 +346,36 @@
     "emptyLikes": "还没有点赞过内容",
     "archived": "已下架",
     "archivedTip": "该内容已下架，暂不可查看"
+  },
+  "security": {
+    "title": "账号安全",
+    "desc": "这里列出仍可访问当前账号的设备与最近的安全操作；发现陌生设备请立即下线并修改密码。",
+    "devices": "登录设备",
+    "events": "最近安全活动",
+    "current": "当前设备",
+    "logout": "下线",
+    "logoutOthers": "下线其他设备",
+    "confirmLogout": "确定下线「{device}」吗？该设备的登录状态会立即失效。",
+    "confirmLogoutOthers": "确定下线其他 {count} 个设备吗？",
+    "logoutSuccess": "已下线该设备",
+    "logoutOthersSuccess": "已下线其他 {count} 个设备",
+    "lastSeen": "最近活跃：{time}",
+    "unknownIp": "未知 IP",
+    "unknownDevice": "未知设备",
+    "emptyDevices": "暂无其他登录设备",
+    "emptyEvents": "暂无安全活动",
+    "eventDetailEmpty": "—",
+    "actions": {
+      "login": "登录",
+      "password_change": "修改密码",
+      "password_reset": "重置密码",
+      "email_change": "修改邮箱",
+      "passkey_add": "绑定 Passkey",
+      "passkey_remove": "解绑 Passkey",
+      "otp_enable": "开启两步验证",
+      "otp_disable": "关闭两步验证",
+      "otp_recovery": "重新生成恢复码"
+    }
   },
   "author": {
     "notesCount": "共 {count} 篇内容",

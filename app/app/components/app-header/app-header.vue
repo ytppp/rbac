@@ -60,6 +60,10 @@
                         <icon name="i-carbon:user-profile" />
                         <span class="ml-1">{{ $t('header.profile') }}</span>
                       </el-dropdown-item>
+                      <el-dropdown-item command="security">
+                        <icon name="i-carbon:security" />
+                        <span class="ml-1">{{ $t('header.security') }}</span>
+                      </el-dropdown-item>
                       <el-dropdown-item command="logout" divided>
                         <icon name="i-carbon:logout" />
                         <span class="ml-1">{{ $t('header.logout') }}</span>
@@ -151,6 +155,7 @@ function goNotifications() {
 function handleUserCommand(command: string) {
   if (command === 'logout') logout()
   if (command === 'profile') navigateTo(localePath('/profile'))
+  if (command === 'security') navigateTo(localePath('/security'))
 }
 
 // 刷新页面后 cookie 里还有 token，但内存里没有用户信息，这里补拉一次
