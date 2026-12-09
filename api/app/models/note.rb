@@ -42,6 +42,10 @@ class Note < ApplicationRecord
   # 只改 channel 字符串时自动解析 / 创建频道，兼容 seeds、factory 和历史脚本
   before_validation :resolve_channel_ref
 
+  # 社区端用 v-html 渲染 sections 里的 html，写入前必须净化：
+  # 否则内容作者可以塞入脚本，在读者浏览器里执行（存储型 XSS）
+  before_save :sanitize_sections_html, if: :will_save_change_to_sections?
+
   scope :sorted, -> { order(sort: :asc, id: :asc) }
 
   # app 首页排序：置顶 > 推荐 > 手动排序 > id
@@ -87,7 +91,45 @@ class Note < ApplicationRecord
     [ALL_CHANNEL] + sorted.pluck(:channel).uniq
   end
 
+  # 正文允许的标签与属性：覆盖排版与图片所需的子集，
+  # script / style / iframe / on* 事件属性都会在净化时被丢弃
+  CONTENT_ALLOWED_TAGS = %w[
+    p br hr strong b em i u s del ins span div
+    h2 h3 h4 ul ol li blockquote code pre
+    a img figure figcaption
+    table thead tbody tr th td
+  ].freeze
+  CONTENT_ALLOWED_ATTRIBUTES = %w[href src alt title class].freeze
+
+  def self.html_sanitizer
+    @html_sanitizer ||= Rails::HTML5::SafeListSanitizer.new
+  end
+
+  def self.sanitize_html(html)
+    html_sanitizer.sanitize(
+      html.to_s,
+      tags: CONTENT_ALLOWED_TAGS,
+      attributes: CONTENT_ALLOWED_ATTRIBUTES
+    )
+  end
+
+  # 净化整段 sections（历史数据清洗脚本也复用它），只处理 html 字段
+  def self.sanitize_sections(value)
+    Array(value).map do |section|
+      next section unless section.is_a?(Hash)
+
+      hash = section.to_h.stringify_keys
+      next hash if hash["html"].blank?
+
+      hash.merge("html" => sanitize_html(hash["html"]))
+    end
+  end
+
   private
+
+  def sanitize_sections_html
+    self.sections = self.class.sanitize_sections(sections)
+  end
 
   def scheduled_at_must_be_future
     return unless scheduled?

@@ -262,6 +262,18 @@ RSpec.describe "Api::V1::Otp", type: :request do
       expect(json_body["otp_setup_required"]).to be true
     end
 
+    it "未绑定时仍可查看登录设备并下线其他设备" do
+      get "/api/v1/profile/sessions", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+
+      get "/api/v1/profile/security_events", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+
+      # 账号疑似被盗时，先止损（下线其他设备）再绑定两步验证
+      delete "/api/v1/profile/sessions", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+    end
+
     it "绑定完成后恢复正常访问" do
       admin.update_columns(otp_secret: ROTP::Base32.random, otp_enabled_at: Time.current)
 

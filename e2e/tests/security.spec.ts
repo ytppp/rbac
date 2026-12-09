@@ -108,6 +108,32 @@ test('顶栏进入账号安全页：当前设备标记与登录活动可见', as
   }
 })
 
+test('社区端退出登录后服务端会话立即失效', async ({ page, request }) => {
+  const suffix = Date.now()
+  const admin = await adminToken(request)
+  const user = await registerUser(request, suffix)
+
+  try {
+    await signInAs(page, user.access, user.refresh)
+    await page.goto('/')
+    await page.waitForLoadState('networkidle')
+
+    await page.locator('.header-avatar').click()
+    await page.getByText('退出登录', { exact: true }).click()
+
+    // 退出后顶栏回到未登录态，旧 token 在服务端也应被拒绝（会话已下线）
+    await expect(page.locator('.header-avatar')).toHaveCount(0)
+    await expect.poll(async () => {
+      const res = await request.get(`${API}/profile/sessions`, {
+        headers: { Authorization: `Bearer ${user.access}` },
+      })
+      return res.status()
+    }).toBe(401)
+  } finally {
+    await cleanupUser(request, admin, user.userId)
+  }
+})
+
 test('下线其他设备后，该设备的 token 立即失效', async ({ page, request }) => {
   const suffix = Date.now()
   const admin = await adminToken(request)

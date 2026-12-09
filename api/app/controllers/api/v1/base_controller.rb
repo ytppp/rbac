@@ -4,13 +4,15 @@ module Api
     class BaseController < ActionController::API
       include RateLimitable
 
-      # 未完成强认证的高权限账号，只放行「完成绑定」所必需的接口
+      # 未完成强认证的高权限账号，只放行「完成绑定」所必需的接口；
+      # 登录设备与安全活动也必须放行，否则账号被盗时无法先止损再绑定
       OTP_SETUP_ALLOWED_ACTIONS = {
         "api/v1/auth" => %w[me logout],
-        "api/v1/profiles" => %w[show update password],
+        "api/v1/profiles" => %w[show update password security_events],
         "api/v1/otp" => %w[setup confirm destroy recovery_codes],
         # 绑定 Passkey 同样能通过强制策略，相关接口必须放行
         "api/v1/webauthn" => %w[index registration_options create destroy],
+        "api/v1/sessions" => %w[index destroy destroy_others],
         "api/v1/menus" => %w[index]
       }.freeze
 

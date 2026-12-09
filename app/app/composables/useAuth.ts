@@ -157,11 +157,23 @@ export function useAuth() {
   }
 
   function logout() {
+    const staleToken = token.value
+
     token.value = null
     refreshToken.value = null
     accessCookie.value = null
     refreshCookie.value = null
     user.value = null
+
+    // 通知服务端下线当前会话，避免「退出后 token 仍可用、设备列表一直在线」。
+    // 本地状态已经清空，请求失败（例如 token 已过期）不影响退出。
+    if (import.meta.client && staleToken) {
+      $fetch('/auth/logout', {
+        method: 'DELETE',
+        baseURL: useApiBase(),
+        headers: { Authorization: `Bearer ${staleToken}` }
+      }).catch(() => {})
+    }
   }
 
   return {

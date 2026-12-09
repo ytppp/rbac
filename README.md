@@ -154,6 +154,7 @@ docker compose exec api ruby bin/rails console        # Rails 控制台
 docker compose exec api ruby bin/rails db:seed        # 重新灌入种子数据（含社区内容）
 docker compose exec api bundle exec rake sessions:cleanup  # 清理已失效的登录会话（建议每日执行）
 docker compose exec api bundle exec rake security_events:cleanup  # 清理 90 天前的安全活动流水（建议每日执行）
+docker compose exec api bundle exec rake notes:sanitize_sections  # 净化历史笔记正文 HTML（升级后执行一次，可重复）
 docker compose exec db psql -U postgres -d tracemark_development   # 直连数据库
 docker compose restart api                            # 重启某个服务
 docker compose down                                   # 停止并删除容器（数据库数据保留）
