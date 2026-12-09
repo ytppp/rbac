@@ -37,7 +37,7 @@ export function setupRouterGuard(router: Router) {
       }
     }
 
-    // 高权限账号未绑定两步验证：只能停在个人中心完成绑定
+    // 高权限账号未完成强认证（两步验证 / Passkey）：只能停在个人中心完成绑定
     if (userStore.otpSetupRequired && to.path !== '/profile') {
       return { path: '/profile', query: { otp: 'setup' } }
     }

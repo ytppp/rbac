@@ -82,7 +82,7 @@
         :closable="false"
         show-icon
         class="otp-alert"
-        title="你的账号权限较高，必须开启两步验证后才能继续使用后台功能。"
+        title="你的账号权限较高，必须开启两步验证或绑定 Passkey 后才能继续使用后台功能。"
       />
       <p class="otp-hint">
         开启后登录后台需额外输入验证器上的 6 位动态码。设备丢失时可用恢复码登录，

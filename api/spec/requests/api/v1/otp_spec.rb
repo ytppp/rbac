@@ -260,6 +260,24 @@ RSpec.describe "Api::V1::Otp", type: :request do
       expect(json_body["otp_setup_required"]).to be false
     end
 
+    it "未完成强认证时仍可走 Passkey 绑定流程" do
+      post "/api/v1/profile/passkeys/options", headers: raw_headers(admin)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["challenge_token"]).to be_present
+    end
+
+    it "绑定 Passkey 后同样视为满足强认证" do
+      create(:webauthn_credential, user: admin)
+
+      get "/api/v1/users", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+
+      get "/api/v1/auth/me", headers: raw_headers(admin)
+      expect(response).to have_http_status(:ok)
+      expect(json_body["otp_setup_required"]).to be false
+    end
+
     it "超级管理员同样受约束" do
       super_admin = create(:user, role_codes: [Role::SUPER_ADMIN_CODE])
 

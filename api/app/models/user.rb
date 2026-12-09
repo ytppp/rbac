@@ -103,12 +103,27 @@ class User < ApplicationRecord
     ENV["OTP_ISSUER"].presence || OTP_ISSUER_FALLBACK
   end
 
+  # 是否已绑定 Passkey：绑定过设备凭证的账号同样满足强认证要求
+  def passkey_enabled?
+    webauthn_credentials.exists?
+  end
+
   # 高权限账号（超管或持有 system:* 权限）未开启两步验证时必须先绑定。
-  # 已启用的账号不再拦截；普通注册用户没有 system:* 权限，不受影响。
+  # 已启用两步验证或已绑定 Passkey 的账号不再拦截；普通注册用户没有 system:* 权限，不受影响。
   # 开发环境默认关闭该策略，只有生产（或显式 OTP_ENABLED=true）才会强制。
   def otp_setup_required?
     return false unless self.class.otp_globally_enabled?
     return false if otp_enabled?
+    # 先排除普通用户，避免每个请求都多查一次 Passkey
+    return false unless high_privilege_account?
+    # 绑定过 Passkey 等同于具备强认证能力，不必再强制 TOTP
+    return false if passkey_enabled?
+
+    true
+  end
+
+  # 超管或持有 system:* 权限的账号视为高权限
+  def high_privilege_account?
     return true if super_admin?
 
     permission_codes.any? { |code| code.start_with?(OTP_REQUIRED_PERMISSION_PREFIX) }

@@ -4,11 +4,13 @@ module Api
     class BaseController < ActionController::API
       include RateLimitable
 
-      # 未绑定两步验证的高权限账号，只放行「完成绑定」所必需的接口
+      # 未完成强认证的高权限账号，只放行「完成绑定」所必需的接口
       OTP_SETUP_ALLOWED_ACTIONS = {
         "api/v1/auth" => %w[me logout],
         "api/v1/profiles" => %w[show update password],
         "api/v1/otp" => %w[setup confirm destroy recovery_codes],
+        # 绑定 Passkey 同样能通过强制策略，相关接口必须放行
+        "api/v1/webauthn" => %w[index registration_options create destroy],
         "api/v1/menus" => %w[index]
       }.freeze
 
@@ -44,7 +46,7 @@ module Api
           raise AuthError, "账号已被禁用，请联系管理员" if @current_user.disabled?
         end
 
-        # 高权限账号必须先把两步验证绑上，否则只能停在绑定流程里
+        # 高权限账号必须先完成强认证（两步验证或 Passkey），否则只能停在绑定流程里
         enforce_otp_setup!
       end
 
@@ -53,7 +55,7 @@ module Api
         return unless @current_user.otp_setup_required?
         return if OTP_SETUP_ALLOWED_ACTIONS.fetch(controller_path, []).include?(action_name)
 
-        raise ForbiddenError, "你的账号权限较高，请先在个人中心开启两步验证"
+        raise ForbiddenError, "你的账号权限较高，请先在个人中心开启两步验证或绑定 Passkey"
       end
 
       def bearer_token
