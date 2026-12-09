@@ -152,6 +152,7 @@ docker compose logs -f app                            # 跟踪 app 日志
 docker compose exec api bash                          # 进入后端容器
 docker compose exec api ruby bin/rails console        # Rails 控制台
 docker compose exec api ruby bin/rails db:seed        # 重新灌入种子数据（含社区内容）
+docker compose exec api bundle exec rake sessions:cleanup  # 清理已失效的登录会话（建议每日执行）
 docker compose exec db psql -U postgres -d tracemark_development   # 直连数据库
 docker compose restart api                            # 重启某个服务
 docker compose down                                   # 停止并删除容器（数据库数据保留）
@@ -181,6 +182,7 @@ JWT_SECRET=dev-only-secret-please-change-in-production-32chars
 - `api/tmp/pids/server.pid` 位于绑定挂载目录中，容器被强制重启（崩溃、`docker kill`）时该文件会残留在宿主机；而容器内 Puma 的 PID 恒为 `1`，残留文件会让 Puma 误判「已有实例在运行」而拒绝启动，进而形成 `exited with code 1 (restarting)` 循环。因此 `entrypoint.sh` 在启动前会执行 `rm -f tmp/pids/server.pid`。
 - `api/Gemfile` 将 `json` 锁定在 `~> 2.7`：`json 3.x` 移除了 `quirks_mode` 关键字，与 Rails 7.1 的 JSON 编码不兼容，会导致所有 JSON 响应 500。
 - 若拉取官方镜像缓慢，可在 Docker Desktop 的 `settings.json` 中配置 `registry-mirrors`，或先 `docker pull` 加速镜像后再 `docker tag` 为 `ruby:3.3.5-slim` / `node:20-alpine` / `postgres:16-alpine` 通用标签。
+- 每次登录都会在 `user_sessions` 落一条记录（JWT 带 `sid`，用于个人中心的登录设备管理）。已撤销会话保留 30 天便于追查，超过 refresh 有效期（默认 7 天）没有任何请求的会话也会被淘汰，生产环境建议用 cron 每天跑一次 `rake sessions:cleanup`。
 
 ***
 
