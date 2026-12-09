@@ -2,6 +2,9 @@
 module Api
   module V1
     class ProfilesController < BaseController
+      # 安全活动时间线展示的条数上限
+      SECURITY_EVENT_LIMIT = 20
+
       def show
         render json: {
           user: UserSerializer.render(current_user),
@@ -21,6 +24,12 @@ module Api
             "登录邮箱已修改",
             "你的账号登录邮箱已由 #{email_change.first} 变更为 #{current_user.email}。如非本人操作，请立即联系管理员。",
             to: email_change.first
+          )
+          SecurityEvent.record!(
+            user: current_user,
+            action: "email_change",
+            detail: "#{email_change.first} → #{current_user.email}",
+            ip: request.remote_ip
           )
         end
 
@@ -45,7 +54,27 @@ module Api
           "登录密码已修改",
           "你的账号登录密码刚刚被修改，所有已登录设备已下线。如非本人操作，请立即通过「忘记密码」重置。"
         )
+        SecurityEvent.record!(user: current_user, action: "password_change", ip: request.remote_ip)
         render json: { message: "密码修改成功，请重新登录" }
+      end
+
+      # GET /api/v1/profile/security_events
+      # 最近安全活动：个人中心时间线，只返回本人的流水
+      def security_events
+        events = current_user.security_events.recent.limit(SECURITY_EVENT_LIMIT)
+
+        render json: {
+          items: events.map { |event|
+            {
+              id: event.id,
+              action: event.action,
+              label: event.label,
+              detail: event.detail,
+              ip: event.ip,
+              created_at: event.created_at.iso8601
+            }
+          }
+        }
       end
 
       private

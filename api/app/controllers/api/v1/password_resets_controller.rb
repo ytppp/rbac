@@ -44,6 +44,7 @@ module Api
           "登录密码已重置",
           "你的账号通过邮箱验证重置了登录密码，所有已登录设备已下线。如非本人操作，请立即联系管理员。"
         )
+        SecurityEvent.record!(user: user, action: "password_reset", ip: request.remote_ip)
         render json: { message: "密码已重置，请用新密码登录" }
       end
 

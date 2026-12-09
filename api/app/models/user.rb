@@ -13,6 +13,9 @@ class User < ApplicationRecord
   # 登录设备会话：下线一台设备就是吊销一条记录
   has_many :user_sessions, dependent: :destroy
 
+  # 安全活动流水：个人中心「最近安全活动」
+  has_many :security_events, dependent: :destroy
+
   # Passkey 设备凭证：删除用户时一并清理
   has_many :webauthn_credentials, dependent: :destroy
 

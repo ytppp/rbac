@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_09_000003) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_09_000004) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_trgm"
   enable_extension "plpgsql"
@@ -277,6 +277,17 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000003) do
     t.index ["status"], name: "index_roles_on_status"
   end
 
+  create_table "security_events", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "action", null: false
+    t.string "detail"
+    t.string "ip"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "created_at"], name: "index_security_events_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_security_events_on_user_id"
+  end
+
   create_table "sensitive_words", force: :cascade do |t|
     t.string "word", null: false
     t.boolean "enabled", default: true, null: false
@@ -385,6 +396,7 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000003) do
   add_foreign_key "reports", "users", on_delete: :cascade
   add_foreign_key "role_permissions", "permissions", on_delete: :cascade
   add_foreign_key "role_permissions", "roles", on_delete: :cascade
+  add_foreign_key "security_events", "users"
   add_foreign_key "user_roles", "roles", on_delete: :cascade
   add_foreign_key "user_roles", "users", on_delete: :cascade
   add_foreign_key "user_sessions", "users"

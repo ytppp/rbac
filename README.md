@@ -356,6 +356,10 @@ npm run dev
 | GET   | `/profile`          | 当前用户资料 + 角色 + 权限码 |
 | PATCH | `/profile`          | 修改昵称 / 邮箱         |
 | PATCH | `/profile/password` | 修改密码（需校验当前密码）     |
+| GET   | `/profile/sessions` | 在线登录设备列表，标记当前设备   |
+| DELETE | `/profile/sessions/:id` | 下线指定设备（对应 token 立即失效） |
+| DELETE | `/profile/sessions` | 下线除当前设备外的全部设备     |
+| GET   | `/profile/security_events` | 最近安全活动时间线（登录 / 改密 / 强认证变更） |
 
 ### 响应约定
 

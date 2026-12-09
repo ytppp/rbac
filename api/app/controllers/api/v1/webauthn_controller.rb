@@ -53,6 +53,9 @@ module Api
           "绑定了新的 Passkey",
           "你的账号新增了 Passkey 设备「#{record.nickname}」，之后可以用它免密登录后台。如非本人操作，请立即解绑并修改密码。"
         )
+        SecurityEvent.record!(
+          user: current_user, action: "passkey_add", detail: record.nickname, ip: request.remote_ip
+        )
 
         render json: credential_json(record), status: :created
       rescue WebAuthn::Error => e
@@ -80,6 +83,7 @@ module Api
           "解绑了 Passkey",
           "你的账号解绑了 Passkey 设备「#{nickname}」，该设备今后无法免密登录。如非本人操作，请立即修改密码。"
         )
+        SecurityEvent.record!(user: current_user, action: "passkey_remove", detail: nickname, ip: request.remote_ip)
 
         render json: { message: "已解绑该 Passkey" }
       end
@@ -140,6 +144,7 @@ module Api
           user: user
         )
         user.update_column(:last_login_at, Time.current)
+        SecurityEvent.record!(user: user, action: "login", detail: "Passkey 登录", ip: request.remote_ip)
 
         render json: session_payload(user, start_session(user))
       rescue WebAuthn::Error

@@ -28,6 +28,7 @@ module Api
         codes = current_user.confirm_otp!(params[:code])
         return render_error(:unprocessable_content, "验证码错误或已失效，请重试") if codes.nil?
 
+        SecurityEvent.record!(user: current_user, action: "otp_enable", ip: request.remote_ip)
         render json: { message: "两步验证已启用", recovery_codes: codes }
       end
 
@@ -38,6 +39,12 @@ module Api
         return if identity_verified? == false
 
         current_user.disable_otp!
+        UserMailer.notify_security(
+          current_user,
+          "两步验证已关闭",
+          "你的账号刚刚关闭了两步验证，登录后台将只校验密码。如非本人操作，请立即重新开启并修改密码。"
+        )
+        SecurityEvent.record!(user: current_user, action: "otp_disable", ip: request.remote_ip)
         render json: { message: "两步验证已关闭" }
       end
 
@@ -48,6 +55,12 @@ module Api
         return if identity_verified? == false
 
         codes = current_user.regenerate_recovery_codes!
+        UserMailer.notify_security(
+          current_user,
+          "恢复码已重新生成",
+          "你的账号重新生成了两步验证恢复码，旧的恢复码已全部作废。如非本人操作，请立即修改密码。"
+        )
+        SecurityEvent.record!(user: current_user, action: "otp_recovery", ip: request.remote_ip)
         render json: { message: "恢复码已重新生成", recovery_codes: codes }
       end
 

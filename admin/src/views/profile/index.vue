@@ -199,6 +199,34 @@
 
     <el-card shadow="never" class="section-card">
       <template #header>
+        <div class="card-header">
+          <span>最近安全活动</span>
+        </div>
+      </template>
+
+      <p class="otp-hint">
+        登录、改密、换邮箱与强认证变更都会记录在这里，发现陌生操作请及时改密并下线设备。
+      </p>
+
+      <el-timeline v-if="securityEvents.length">
+        <el-timeline-item
+          v-for="item in securityEvents"
+          :key="item.id"
+          :timestamp="formatTime(item.created_at)"
+          placement="top"
+        >
+          <div class="event-line">
+            <el-tag size="small" type="info">{{ item.label }}</el-tag>
+            <span>{{ item.detail || '—' }}</span>
+            <span v-if="item.ip" class="muted">IP {{ item.ip }}</span>
+          </div>
+        </el-timeline-item>
+      </el-timeline>
+      <el-empty v-else description="暂无安全活动" :image-size="60" />
+    </el-card>
+
+    <el-card shadow="never" class="section-card">
+      <template #header>
         <span>我的角色与权限</span>
       </template>
 
@@ -326,6 +354,7 @@ import {
   revokeSession,
   type LoginSession
 } from '@/api/session'
+import { fetchSecurityEvents, type SecurityEventItem } from '@/api/securityEvent'
 import { compressImage } from '@/utils/image'
 import { formatTime } from '@/utils/format'
 import { usePermissionStore } from '@/stores/permission'
@@ -747,6 +776,19 @@ async function handleRevokeOtherSessions() {
   }
 }
 
+// ---------- 最近安全活动 ----------
+
+const securityEvents = ref<SecurityEventItem[]>([])
+
+async function loadSecurityEvents() {
+  try {
+    const result = await fetchSecurityEvents()
+    securityEvents.value = result.items
+  } catch {
+    // 错误提示已统一处理
+  }
+}
+
 async function copyText(text: string) {
   if (!text) return
 
@@ -762,7 +804,7 @@ onMounted(async () => {
   if (!userStore.userInfo) {
     await userStore.fetchProfile()
   }
-  await Promise.all([loadPasskeys(), loadSessions()])
+  await Promise.all([loadPasskeys(), loadSessions(), loadSecurityEvents()])
   profileForm.email = userStore.userInfo?.email || ''
   profileForm.name = userStore.userInfo?.name || ''
 
@@ -792,6 +834,13 @@ onMounted(async () => {
 
 .current-tag {
   margin-left: 6px;
+}
+
+.event-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
 }
 
 .avatar-row {

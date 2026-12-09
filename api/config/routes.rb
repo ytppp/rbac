@@ -165,6 +165,9 @@ Rails.application.routes.draw do
       delete "profile/sessions",     to: "sessions#destroy_others"
       delete "profile/sessions/:id", to: "sessions#destroy"
 
+      # 最近安全活动时间线
+      get    "profile/security_events", to: "profiles#security_events"
+
       resources :users, only: %i[index show create update destroy] do
         member do
           patch :status

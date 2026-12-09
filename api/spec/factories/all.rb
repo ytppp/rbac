@@ -115,4 +115,11 @@ FactoryBot.define do
     user_agent { "RSpec" }
     last_seen_at { Time.current }
   end
+
+  factory :security_event do
+    user
+    action { "login" }
+    detail { "密码登录" }
+    ip { "127.0.0.1" }
+  end
 end
