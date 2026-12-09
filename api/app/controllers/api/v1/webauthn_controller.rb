@@ -48,6 +48,11 @@ module Api
           sign_count: credential.sign_count,
           nickname: params[:nickname].presence || "Passkey #{Time.current.strftime('%m-%d %H:%M')}"
         )
+        UserMailer.notify_security(
+          current_user,
+          "绑定了新的 Passkey",
+          "你的账号新增了 Passkey 设备「#{record.nickname}」，之后可以用它免密登录后台。如非本人操作，请立即解绑并修改密码。"
+        )
 
         render json: credential_json(record), status: :created
       rescue WebAuthn::Error => e
@@ -68,7 +73,13 @@ module Api
       # 解绑设备；密码登录始终保留，删掉最后一个 Passkey 也不会锁死账号
       def destroy
         record = current_user.webauthn_credentials.find(params[:id])
+        nickname = record.nickname
         record.destroy!
+        UserMailer.notify_security(
+          current_user,
+          "解绑了 Passkey",
+          "你的账号解绑了 Passkey 设备「#{nickname}」，该设备今后无法免密登录。如非本人操作，请立即修改密码。"
+        )
 
         render json: { message: "已解绑该 Passkey" }
       end

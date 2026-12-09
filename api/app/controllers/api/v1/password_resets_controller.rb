@@ -39,6 +39,11 @@ module Api
         return render_error(:unprocessable_content, user.errors.full_messages.first) unless user.save
 
         # 改密码会递增 token_version，已签发的 access / refresh token 立即失效
+        UserMailer.notify_security(
+          user,
+          "登录密码已重置",
+          "你的账号通过邮箱验证重置了登录密码，所有已登录设备已下线。如非本人操作，请立即联系管理员。"
+        )
         render json: { message: "密码已重置，请用新密码登录" }
       end
 

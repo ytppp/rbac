@@ -13,6 +13,17 @@ module Api
 
       def update
         current_user.update!(profile_params)
+
+        # 换邮箱属于账号敏感变更：通知发到旧邮箱，避免新邮箱被他人控制时提醒落空
+        if (email_change = current_user.saved_change_to_email)
+          UserMailer.notify_security(
+            current_user,
+            "登录邮箱已修改",
+            "你的账号登录邮箱已由 #{email_change.first} 变更为 #{current_user.email}。如非本人操作，请立即联系管理员。",
+            to: email_change.first
+          )
+        end
+
         render json: UserSerializer.render(current_user.reload)
       end
 
@@ -29,6 +40,11 @@ module Api
         end
 
         current_user.update!(password: params[:password], password_confirmation: params[:password_confirmation])
+        UserMailer.notify_security(
+          current_user,
+          "登录密码已修改",
+          "你的账号登录密码刚刚被修改，所有已登录设备已下线。如非本人操作，请立即通过「忘记密码」重置。"
+        )
         render json: { message: "密码修改成功，请重新登录" }
       end
 
