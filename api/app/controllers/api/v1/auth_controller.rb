@@ -45,11 +45,14 @@ module Api
           }
         end
 
-        LoginLog.record_success(**request_meta, user: user)
+        # 先建会话拿到 sid，登录日志才能和具体设备对上
+        session = start_session(user)
+
+        LoginLog.record_success(**request_meta, user: user, sid: session.sid)
         user.update_column(:last_login_at, Time.current)
         SecurityEvent.record!(user: user, action: "login", detail: "密码登录", ip: request.remote_ip)
 
-        render json: session_payload(user, start_session(user))
+        render json: session_payload(user, session)
       end
 
       # POST /api/v1/auth/otp/verify
@@ -78,16 +81,19 @@ module Api
           return render_error(:unprocessable_content, "验证码错误或已失效")
         end
 
+        session = start_session(user)
+
         LoginLog.record_success(
           email: user.email,
           ip: request.remote_ip,
           user_agent: request.user_agent,
-          user: user
+          user: user,
+          sid: session.sid
         )
         user.update_column(:last_login_at, Time.current)
         SecurityEvent.record!(user: user, action: "login", detail: "两步验证登录", ip: request.remote_ip)
 
-        render json: session_payload(user, start_session(user))
+        render json: session_payload(user, session)
       end
 
       # POST /api/v1/auth/register

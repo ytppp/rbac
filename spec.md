@@ -229,6 +229,7 @@ end
 | `user_sessions` | `sid`（唯一）、`ip`、`user_agent`、`last_seen_at`、`revoked_at` | 登录设备；活跃时间按分钟节流写入 |
 | `security_events` | `action`、`detail`、`ip` | 安全活动流水，保留 90 天 |
 | `webauthn_credentials` | `external_id`、`public_key`、`sign_count`、`nickname`、`last_used_at` | Passkey，单账号最多 5 个 |
+| `login_logs` | `sid` | 登录日志关联设备会话，后台可据此一键下线该设备 |
 
 `security_events.action` 取值：`login`、`password_change`、`password_reset`、`email_change`、`passkey_add`、`passkey_remove`、`otp_enable`、`otp_disable`、`otp_recovery`。
 
@@ -250,6 +251,7 @@ end
 | DELETE | `/profile/sessions` | 下线除当前设备外的全部设备 |
 | GET | `/profile/security_events` | 最近 20 条安全活动（倒序，仅本人） |
 | PATCH | `/users/:id/otp/reset` | 管理员重置他人两步验证（通知本人 + 审计日志 + 安全活动） |
+| DELETE | `/login_logs/:id/session` | 按登录日志下线对应设备（需 `system:login_log:list`） |
 
 ## 策略与开关
 
@@ -271,6 +273,7 @@ end
 - 登录页：密码通过后进入两步验证步骤；支持「使用 Passkey 登录」。
 - 个人中心：两步验证、Passkey 管理、登录设备（含当前设备标记与下线）、最近安全活动时间线。
 - 社区端：`/security` 账号安全页，展示登录设备（可单台下线 / 下线其他设备）与最近安全活动，顶栏用户菜单提供入口。
+- 登录日志：展示会话短标识；会话仍有效时可一键「下线设备」，操作写入审计日志（`revoke_session`）。
 
 ## 验证
 

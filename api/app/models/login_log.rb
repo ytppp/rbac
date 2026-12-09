@@ -20,14 +20,16 @@ class LoginLog < ApplicationRecord
   }
 
   class << self
-    # 登录成功：对比历史 IP / 设备与近期失败次数，异常时给用户发站内信
-    def record_success(user:, email:, ip:, user_agent:)
+    # 登录成功：对比历史 IP / 设备与近期失败次数，异常时给用户发站内信。
+    # sid 指向本次登录创建的设备会话，后台可据此直接下线该设备。
+    def record_success(user:, email:, ip:, user_agent:, sid: nil)
       reasons = abnormality_reasons(user, ip, user_agent)
       log = create!(
         user: user,
         email: email,
         ip: ip,
         user_agent: user_agent,
+        sid: sid,
         success: true,
         abnormal: reasons.any?,
         abnormal_reason: reasons.presence&.join("；")

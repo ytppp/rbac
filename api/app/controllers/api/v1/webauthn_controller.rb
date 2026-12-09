@@ -137,16 +137,19 @@ module Api
           return render_error(:forbidden, user.ban_message)
         end
 
+        session = start_session(user)
+
         LoginLog.record_success(
           email: user.email,
           ip: request.remote_ip,
           user_agent: request.user_agent,
-          user: user
+          user: user,
+          sid: session.sid
         )
         user.update_column(:last_login_at, Time.current)
         SecurityEvent.record!(user: user, action: "login", detail: "Passkey 登录", ip: request.remote_ip)
 
-        render json: session_payload(user, start_session(user))
+        render json: session_payload(user, session)
       rescue WebAuthn::Error
         passkey_failure(user, "Passkey 验证失败，请重试或使用密码登录")
       end

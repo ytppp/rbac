@@ -192,6 +192,8 @@ Rails.application.routes.draw do
         end
         member do
           patch :handle
+          # 下线该次登录对应的设备会话
+          delete :session, action: :revoke_session
         end
       end
 

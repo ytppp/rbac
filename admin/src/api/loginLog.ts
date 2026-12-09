@@ -12,6 +12,10 @@ export interface LoginLogItem {
   failure_reason: string | null
   abnormal: boolean
   abnormal_reason: string | null
+  /** 该次登录对应的设备会话标识，历史记录可能为空 */
+  sid: string | null
+  /** 会话是否仍在有效期内：为 true 时可直接下线该设备 */
+  session_active: boolean
   /** 异常登录是否已被确认处理 */
   handled: boolean
   handled_at: string | null
@@ -51,4 +55,9 @@ export function handleLoginLog(id: number) {
 /** 全部未处理异常登录一次标记为已处理 */
 export function handleAllLoginLogs() {
   return request.patch<never, { unhandled_abnormal: number }>('/login_logs/handle_all')
+}
+
+/** 下线该次登录对应的设备：该设备的 token 立即失效 */
+export function revokeLoginSession(id: number) {
+  return request.delete<never, LoginLogItem>(`/login_logs/${id}/session`)
 }

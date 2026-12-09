@@ -13,9 +13,11 @@ module Api
         scope = scope.abnormal_only if params[:abnormal].to_s == "true"
 
         paginated = paginate(scope)
+        # 一次查出本页涉及的有效会话，避免逐行查询
+        active_sids = UserSession.active.where(sid: paginated.map(&:sid).compact).pluck(:sid).to_set
 
         render json: {
-          items: paginated.map { |log| log_json(log) },
+          items: paginated.map { |log| log_json(log, active_sids) },
           summary: {
             total: LoginLog.count,
             abnormal: LoginLog.abnormal_only.count,
@@ -50,9 +52,39 @@ module Api
         render json: { unhandled_abnormal: 0 }
       end
 
+      # DELETE /api/v1/login_logs/:id/session —— 下线该次登录对应的设备
+      def revoke_session
+        authorize!("system:login_log:list")
+
+        log = LoginLog.find(params[:id])
+        return render_error(:unprocessable_content, "该记录没有关联的登录会话") if log.sid.blank?
+
+        session = log.user&.user_sessions&.find_by(sid: log.sid)
+        return render_error(:unprocessable_content, "该会话已失效或不存在") unless session&.active?
+
+        session.revoke!
+        write_audit_log(
+          action: "revoke_session",
+          target_type: "UserSession",
+          target_id: session.id,
+          target_label: "#{log.email} · #{log.ip}",
+          before: { "revoked_at" => nil },
+          after: { "revoked_at" => session.revoked_at.iso8601 }
+        )
+
+        # 会话已撤销，返回的 session_active 会变成 false
+        render json: log_json(log)
+      end
+
       private
 
-      def log_json(log)
+      def log_json(log, active_sids = nil)
+        active = if active_sids
+                   active_sids.include?(log.sid)
+                 else
+                   log.sid.present? && log.user&.user_sessions&.active&.exists?(sid: log.sid) || false
+                 end
+
         {
           id: log.id,
           user_id: log.user_id,
@@ -60,6 +92,9 @@ module Api
           email: log.email,
           ip: log.ip,
           user_agent: log.user_agent,
+          sid: log.sid,
+          # 会话仍在有效期内时，后台可以一键下线该设备
+          session_active: active,
           success: log.success,
           failure_reason: log.failure_reason,
           abnormal: log.abnormal,

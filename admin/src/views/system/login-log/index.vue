@@ -79,9 +79,10 @@
             <span v-else class="muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="设备" min-width="160" show-overflow-tooltip>
+        <el-table-column label="设备" min-width="170" show-overflow-tooltip>
           <template #default="{ row }">
             <span class="muted">{{ row.user_agent || '—' }}</span>
+            <span v-if="row.sid" class="sid-text">会话 {{ row.sid.slice(0, 8) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="处理状态" width="110">
@@ -91,17 +92,27 @@
             <el-tag v-else size="small" type="danger" effect="plain">待处理</el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="110" fixed="right">
+        <el-table-column label="操作" width="170" fixed="right">
           <template #default="{ row }">
-            <el-button
-              v-if="row.abnormal && !row.handled"
-              link
-              type="primary"
-              @click="markHandled(row)"
-            >
-              标记已处理
-            </el-button>
-            <span v-else class="muted">—</span>
+            <div class="row-actions">
+              <el-button
+                v-if="row.session_active"
+                link
+                type="danger"
+                @click="revokeDevice(row)"
+              >
+                下线设备
+              </el-button>
+              <el-button
+                v-if="row.abnormal && !row.handled"
+                link
+                type="primary"
+                @click="markHandled(row)"
+              >
+                标记已处理
+              </el-button>
+              <span v-if="!row.session_active && !(row.abnormal && !row.handled)" class="muted">—</span>
+            </div>
           </template>
         </el-table-column>
       </el-table>
@@ -129,6 +140,7 @@ import {
   fetchLoginLogs,
   handleAllLoginLogs,
   handleLoginLog,
+  revokeLoginSession,
   type LoginLogItem
 } from '@/api/loginLog'
 import { useTodoStore } from '@/stores/todo'
@@ -214,6 +226,24 @@ async function handleAll() {
   }
 }
 
+/** 下线该次登录对应的设备：该设备会立即退出登录 */
+async function revokeDevice(row: LoginLogItem) {
+  const confirmed = await ElMessageBox.confirm(
+    `确认下线 ${row.email || '该用户'} 在 ${row.ip || '未知 IP'} 的登录设备？该设备会立即退出登录。`,
+    '下线设备',
+    { type: 'warning', confirmButtonText: '下线', cancelButtonText: '取消' }
+  ).catch(() => false)
+  if (!confirmed) return
+
+  try {
+    const result = await revokeLoginSession(row.id)
+    Object.assign(row, result)
+    ElMessage.success('已下线该设备')
+  } catch {
+    // 错误提示已统一处理
+  }
+}
+
 onMounted(loadList)
 </script>
 
@@ -257,5 +287,20 @@ onMounted(loadList)
 .abnormal-text {
   color: var(--el-color-danger);
   font-size: 12px;
+}
+
+/* 会话短标识：帮助运维把日志和设备列表对上 */
+.sid-text {
+  display: block;
+  color: var(--el-text-color-placeholder);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
 }
 </style>
