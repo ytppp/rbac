@@ -47,8 +47,9 @@ class JsonWebToken
       build_token(user_id, type: ACCESS_TYPE, ttl: access_expire_in, token_version: token_version, sid: sid)
     end
 
-    def encode_refresh(user_id, token_version: 0, sid: nil)
-      build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in, token_version: token_version, sid: sid)
+    # jti 由调用方传入时可以记住它，用于 refresh token 轮换与重放识别
+    def encode_refresh(user_id, token_version: 0, sid: nil, jti: SecureRandom.uuid)
+      build_token(user_id, type: REFRESH_TYPE, ttl: refresh_expire_in, token_version: token_version, sid: sid, jti: jti)
     end
 
     # 挑战票据里带 ver：密码分期后改密会立刻作废尚未完成的验证流程
@@ -78,12 +79,12 @@ class JsonWebToken
 
     private
 
-    def build_token(user_id, type:, ttl:, token_version: 0, sid: nil)
+    def build_token(user_id, type:, ttl:, token_version: 0, sid: nil, jti: SecureRandom.uuid)
       now = Time.current
       payload = {
         user_id: user_id,
         type: type,
-        jti: SecureRandom.uuid,
+        jti: jti,
         iat: now.to_i,
         exp: (now + ttl).to_i,
         ver: token_version.to_i

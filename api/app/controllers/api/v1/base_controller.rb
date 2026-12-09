@@ -117,11 +117,18 @@ module Api
         )
       end
 
-      # 登录成功后的统一会话响应：密码、两步验证、Passkey 三条链路共用
+      # 登录成功后的统一会话响应：密码、两步验证、Passkey 三条链路共用。
+      # 每次都签发新的 refresh 票据并把指纹写回会话，旧票据随即失效（轮换）。
       def session_payload(user, session)
+        refresh_jti = SecureRandom.uuid
+        refresh_token = JsonWebToken.encode_refresh(
+          user.id, token_version: user.token_version, sid: session.sid, jti: refresh_jti
+        )
+        session.rotate_refresh_token!(refresh_jti)
+
         {
           access_token: JsonWebToken.encode_access(user.id, token_version: user.token_version, sid: session.sid),
-          refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version, sid: session.sid),
+          refresh_token: refresh_token,
           token_type: "Bearer",
           expires_in: JsonWebToken.access_expire_in.to_i,
           user: UserSerializer.render(user),

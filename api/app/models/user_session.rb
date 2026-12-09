@@ -35,4 +35,22 @@ class UserSession < ApplicationRecord
 
     update_column(:last_seen_at, Time.current)
   end
+
+  # refresh token 指纹：只存 jti 的 SHA256，不落明文票据
+  def self.digest_jti(jti)
+    Digest::SHA256.hexdigest(jti.to_s)
+  end
+
+  # 校验续期票据是否为当前有效的那一张。
+  # 指纹为空说明是轮换机制上线前签发的旧票据，允许一次并在续期后进入轮换。
+  def refresh_token_valid?(jti)
+    return true if refresh_token_digest.blank?
+    return false if jti.blank?
+
+    ActiveSupport::SecurityUtils.secure_compare(refresh_token_digest, self.class.digest_jti(jti))
+  end
+
+  def rotate_refresh_token!(jti)
+    update_column(:refresh_token_digest, self.class.digest_jti(jti))
+  end
 end

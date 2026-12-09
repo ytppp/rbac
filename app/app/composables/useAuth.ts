@@ -38,14 +38,17 @@ const ACCESS_COOKIE = 'community_access_token'
 const REFRESH_COOKIE = 'community_refresh_token'
 
 export function useAuth() {
-  // access 2 小时、refresh 7 天，与后端有效期保持一致
+  // access 2 小时、refresh 7 天，与后端有效期保持一致；
+  // 生产只走 https，secure 避免 cookie 在明文连接上传输
   const accessCookie = useCookie<string | null>(ACCESS_COOKIE, {
     maxAge: 60 * 60 * 2,
-    sameSite: 'lax'
+    sameSite: 'lax',
+    secure: import.meta.env.PROD
   })
   const refreshCookie = useCookie<string | null>(REFRESH_COOKIE, {
     maxAge: 60 * 60 * 24 * 7,
-    sameSite: 'lax'
+    sameSite: 'lax',
+    secure: import.meta.env.PROD
   })
 
   // useState 是 Nuxt 提供的「跨组件共享、且 SSR 与客户端互通」的状态容器。

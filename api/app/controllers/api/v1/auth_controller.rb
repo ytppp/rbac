@@ -143,7 +143,7 @@ module Api
       end
 
       # POST /api/v1/auth/refresh
-      # 用长效 refresh token 换一对新 token（沿用同一会话，旧 refresh token 同时失效）
+      # 用长效 refresh token 换一对新 token：沿用同一会话，旧 refresh 票据随即失效
       def refresh
         payload = JsonWebToken.decode(params[:refresh_token].to_s, type: JsonWebToken::REFRESH_TYPE)
         user = User.find_by(id: payload[:user_id])
@@ -159,6 +159,13 @@ module Api
         # 会话被下线后不能让 refresh token 起死回生
         session = active_session_for(user, payload)
         return render_error(:unauthorized, "登录状态已失效，请重新登录") if session.nil?
+
+        # refresh token 轮换：正常续期后旧票据立刻作废。
+        # 旧票据再次出现说明可能被复制，按凭证泄露处理，直接下线这台设备。
+        unless session.refresh_token_valid?(payload[:jti])
+          session.revoke!
+          return render_error(:unauthorized, "登录状态已失效，请重新登录")
+        end
 
         session.touch_seen!
         render json: session_payload(user, session)

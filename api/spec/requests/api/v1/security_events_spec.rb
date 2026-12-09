@@ -18,6 +18,18 @@ RSpec.describe "Api::V1::SecurityEvents", type: :request do
       expect(items.last["detail_code"]).to eq("password_login")
     end
 
+    it "支持分页并返回 meta" do
+      25.times { SecurityEvent.record!(user: user, action: "login", detail_code: "password_login") }
+
+      get "/api/v1/profile/security_events", params: { page: 2, per_page: 10 }, headers: auth_headers(user)
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["items"].size).to eq(10)
+      expect(json_body.dig("meta", "page")).to eq(2)
+      expect(json_body.dig("meta", "total")).to eq(25)
+      expect(json_body.dig("meta", "total_pages")).to eq(3)
+    end
+
     it "不返回其他用户的活动" do
       create(:security_event, user: create(:user))
 

@@ -364,6 +364,7 @@
     "unknownDevice": "Unknown device",
     "emptyDevices": "No other devices",
     "emptyEvents": "No security activity yet",
+    "loadMore": "Load more",
     "eventDetailEmpty": "—",
     "actions": {
       "login": "Signed in",

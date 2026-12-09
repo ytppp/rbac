@@ -364,6 +364,7 @@
     "unknownDevice": "未知设备",
     "emptyDevices": "暂无其他登录设备",
     "emptyEvents": "暂无安全活动",
+    "loadMore": "加载更多",
     "eventDetailEmpty": "—",
     "actions": {
       "login": "登录",

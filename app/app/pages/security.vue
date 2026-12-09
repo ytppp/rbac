@@ -53,6 +53,15 @@
           </div>
         </el-timeline-item>
       </el-timeline>
+      <el-button
+        v-if="hasMoreEvents"
+        class="security-more"
+        text
+        :loading="loadingMore"
+        @click="loadMoreEvents"
+      >
+        {{ $t('security.loadMore') }}
+      </el-button>
       <el-empty v-else-if="!loading" :description="$t('security.emptyEvents')" :image-size="60" />
     </section>
   </div>
@@ -97,6 +106,11 @@ if (!isLoggedIn.value) {
 const sessions = ref<LoginSession[]>([])
 const events = ref<SecurityEventItem[]>([])
 const loading = ref(false)
+const loadingMore = ref(false)
+// 安全活动分页：首屏一页，底部「加载更多」按需追加
+const eventMeta = ref({ page: 1, total_pages: 1 })
+
+const hasMoreEvents = computed(() => eventMeta.value.page < eventMeta.value.total_pages)
 
 /** 可以下线的设备数量（不含当前设备） */
 const otherCount = computed(() => sessions.value.filter((item) => !item.current).length)
@@ -108,13 +122,39 @@ async function load() {
     const headers = authHeaders()
     const [sessionResult, eventResult] = await Promise.all([
       $fetch<{ items: LoginSession[] }>('/profile/sessions', { baseURL, headers }),
-      $fetch<{ items: SecurityEventItem[] }>('/profile/security_events', { baseURL, headers }),
+      $fetch<{ items: SecurityEventItem[]; meta: { page: number; total_pages: number } }>(
+        '/profile/security_events',
+        { baseURL, headers }
+      ),
     ])
 
     sessions.value = sessionResult.items
     events.value = eventResult.items
+    eventMeta.value = eventResult.meta
   } finally {
     loading.value = false
+  }
+}
+
+/** 加载下一页安全活动并追加到时间线末尾 */
+async function loadMoreEvents() {
+  if (loadingMore.value || !hasMoreEvents.value) return
+
+  loadingMore.value = true
+  try {
+    const result = await $fetch<{ items: SecurityEventItem[]; meta: { page: number; total_pages: number } }>(
+      '/profile/security_events',
+      {
+        baseURL: useApiBase(),
+        headers: authHeaders(),
+        query: { page: eventMeta.value.page + 1 }
+      }
+    )
+
+    events.value = [...events.value, ...result.items]
+    eventMeta.value = result.meta
+  } finally {
+    loadingMore.value = false
   }
 }
 

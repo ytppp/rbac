@@ -2,8 +2,8 @@
 module Api
   module V1
     class ProfilesController < BaseController
-      # 安全活动时间线展示的条数上限
-      SECURITY_EVENT_LIMIT = 20
+      # 安全活动时间线默认每页条数（可用 per_page 覆盖，上限 100）
+      SECURITY_EVENT_PER_PAGE = 20
 
       def show
         render json: {
@@ -59,9 +59,11 @@ module Api
       end
 
       # GET /api/v1/profile/security_events
-      # 最近安全活动：个人中心时间线，只返回本人的流水
+      # 最近安全活动：个人中心时间线，只返回本人的流水，支持翻页
       def security_events
-        events = current_user.security_events.recent.limit(SECURITY_EVENT_LIMIT)
+        per = params[:per_page].to_i
+        per = SECURITY_EVENT_PER_PAGE if per <= 0
+        events = current_user.security_events.recent.page(page).per([per, 100].min)
 
         render json: {
           items: events.map { |event|
@@ -74,7 +76,8 @@ module Api
               ip: event.ip,
               created_at: event.created_at.iso8601
             }
-          }
+          },
+          meta: pagination_meta(events)
         }
       end
 
