@@ -99,4 +99,12 @@ FactoryBot.define do
     user
     action { "comment" }
   end
+
+  factory :webauthn_credential do
+    user
+    sequence(:external_id) { |n| "credential-#{n}" }
+    public_key { "public-key" }
+    sign_count { 0 }
+    nickname { "我的设备" }
+  end
 end

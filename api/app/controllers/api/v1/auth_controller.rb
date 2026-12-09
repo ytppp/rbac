@@ -185,20 +185,6 @@ module Api
       def otp_challenge_required?(user)
         params[:client].to_s == "admin" && user.otp_enabled?
       end
-
-      def session_payload(user)
-        {
-          access_token: JsonWebToken.encode_access(user.id, token_version: user.token_version),
-          refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version),
-          token_type: "Bearer",
-          expires_in: JsonWebToken.access_expire_in.to_i,
-          user: UserSerializer.render(user),
-          roles: user.role_codes,
-          permissions: user.permission_codes,
-          # 高权限账号未绑定两步验证时为 true，前端据此强制进入绑定流程
-          otp_setup_required: user.otp_setup_required?
-        }
-      end
     end
   end
 end

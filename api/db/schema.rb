@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_09_000001) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_09_000002) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_trgm"
   enable_extension "plpgsql"
@@ -330,6 +330,20 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000001) do
     t.index ["status"], name: "index_users_on_status"
   end
 
+  create_table "webauthn_credentials", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "external_id", null: false
+    t.text "public_key", null: false
+    t.bigint "sign_count", default: 0, null: false
+    t.string "nickname"
+    t.datetime "last_used_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["external_id"], name: "index_webauthn_credentials_on_external_id", unique: true
+    t.index ["user_id", "created_at"], name: "index_webauthn_credentials_on_user_id_and_created_at"
+    t.index ["user_id"], name: "index_webauthn_credentials_on_user_id"
+  end
+
   add_foreign_key "admin_audit_logs", "users", on_delete: :nullify
   add_foreign_key "comment_likes", "comments", on_delete: :cascade
   add_foreign_key "comment_likes", "users", on_delete: :cascade
@@ -359,4 +373,5 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000001) do
   add_foreign_key "role_permissions", "roles", on_delete: :cascade
   add_foreign_key "user_roles", "roles", on_delete: :cascade
   add_foreign_key "user_roles", "users", on_delete: :cascade
+  add_foreign_key "webauthn_credentials", "users"
 end

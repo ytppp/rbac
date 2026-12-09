@@ -10,6 +10,9 @@ class User < ApplicationRecord
 
   has_many :roles, through: :user_roles
 
+  # Passkey 设备凭证：删除用户时一并清理
+  has_many :webauthn_credentials, dependent: :destroy
+
   has_many :note_likes, dependent: :destroy
   # 评论、评论点赞、内容收藏
   has_many :comments, dependent: :destroy

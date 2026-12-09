@@ -83,6 +83,21 @@ module Api
         JsonWebToken.token_version_of(payload) == user.token_version.to_i
       end
 
+      # 登录成功后的统一会话响应：密码、两步验证、Passkey 三条链路共用
+      def session_payload(user)
+        {
+          access_token: JsonWebToken.encode_access(user.id, token_version: user.token_version),
+          refresh_token: JsonWebToken.encode_refresh(user.id, token_version: user.token_version),
+          token_type: "Bearer",
+          expires_in: JsonWebToken.access_expire_in.to_i,
+          user: UserSerializer.render(user),
+          roles: user.role_codes,
+          permissions: user.permission_codes,
+          # 高权限账号未绑定两步验证时为 true，前端据此强制进入绑定流程
+          otp_setup_required: user.otp_setup_required?
+        }
+      end
+
       # ---------- 授权 ----------
 
       def authorize!(*codes)

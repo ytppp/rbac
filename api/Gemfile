@@ -18,6 +18,8 @@ gem "jwt", "~> 2.8"
 # 两步验证：rotp 生成 / 校验 TOTP，rqrcode 把 otpauth 链接渲染成二维码
 gem "rotp", "~> 6.3"
 gem "rqrcode", "~> 2.2"
+# Passkey（WebAuthn）：服务端校验注册 / 登录断言
+gem "webauthn", "~> 3.0"
 
 # 跨域 / 分页
 gem "rack-cors", "~> 2.0"

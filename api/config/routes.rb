@@ -18,6 +18,9 @@ Rails.application.routes.draw do
       get    "auth/me",     to: "auth#me"
       # 后台两步验证：密码通过后凭挑战票据换正式 token
       post   "auth/otp/verify", to: "auth#otp_verify"
+      # 后台 Passkey 登录：先取挑战，再用设备签名换 token
+      post   "auth/passkey/options", to: "webauthn#authentication_options"
+      post   "auth/passkey/verify",  to: "webauthn#authenticate"
       # 找回密码：申请重置邮件、用邮件里的 token 设置新密码
       post   "auth/password/forgot", to: "password_resets#create"
       post   "auth/password/reset",  to: "password_resets#update"
@@ -150,6 +153,12 @@ Rails.application.routes.draw do
       post   "profile/otp/confirm",        to: "otp#confirm"
       delete "profile/otp",                to: "otp#destroy"
       post   "profile/otp/recovery_codes", to: "otp#recovery_codes"
+
+      # 个人 Passkey：注册挑战、绑定、列表、解绑
+      get    "profile/passkeys",         to: "webauthn#index"
+      post   "profile/passkeys",         to: "webauthn#create"
+      post   "profile/passkeys/options", to: "webauthn#registration_options"
+      delete "profile/passkeys/:id",     to: "webauthn#destroy"
 
       resources :users, only: %i[index show create update destroy] do
         member do

@@ -103,6 +103,57 @@
 
     <el-card shadow="never" class="section-card">
       <template #header>
+        <div class="card-header">
+          <span>Passkey 免密登录</span>
+          <el-tag :type="passkeys.length ? 'success' : 'info'" size="small">
+            {{ passkeys.length ? `已绑定 ${passkeys.length} 个` : '未绑定' }}
+          </el-tag>
+        </div>
+      </template>
+
+      <p class="otp-hint">
+        绑定后可在登录页用系统指纹 / 面容 / PIN 免密登录，无需输入密码与动态码；
+        密码登录始终保留，解绑全部设备也不会锁死账号。
+      </p>
+
+      <el-table v-if="passkeys.length" :data="passkeys" border size="small">
+        <el-table-column label="设备" min-width="140">
+          <template #default="{ row }">{{ row.nickname || '未命名设备' }}</template>
+        </el-table-column>
+        <el-table-column label="最近使用" width="170">
+          <template #default="{ row }">
+            <span :class="{ muted: !row.last_used_at }">
+              {{ row.last_used_at ? formatTime(row.last_used_at) : '未使用' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="绑定时间" width="170">
+          <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
+        </el-table-column>
+        <el-table-column label="操作" width="90" fixed="right">
+          <template #default="{ row }">
+            <el-button link type="danger" @click="handleDeletePasskey(row)">解绑</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div class="otp-actions passkey-actions">
+        <el-button
+          type="primary"
+          :loading="passkeyLoading"
+          :disabled="passkeys.length >= passkeyMax"
+          @click="handleAddPasskey"
+        >
+          绑定新设备
+        </el-button>
+        <span v-if="passkeys.length >= passkeyMax" class="muted">
+          最多绑定 {{ passkeyMax }} 个，请先解绑不用的设备
+        </span>
+      </div>
+    </el-card>
+
+    <el-card shadow="never" class="section-card">
+      <template #header>
         <span>我的角色与权限</span>
       </template>
 
@@ -204,8 +255,9 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus/es/components/message/index'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
+import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import {
   confirmOtp,
   disableOtp,
@@ -216,7 +268,15 @@ import {
   updateProfile,
   uploadAvatar
 } from '@/api/auth'
+import {
+  createPasskey,
+  deletePasskey,
+  fetchPasskeys,
+  fetchRegistrationOptions,
+  type PasskeyItem
+} from '@/api/passkey'
 import { compressImage } from '@/utils/image'
+import { formatTime } from '@/utils/format'
 import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
 
@@ -480,6 +540,79 @@ async function handleRegenerateRecoveryCodes() {
   }
 }
 
+// ---------- Passkey ----------
+
+const passkeys = ref<PasskeyItem[]>([])
+const passkeyMax = ref(5)
+const passkeyLoading = ref(false)
+
+async function loadPasskeys() {
+  try {
+    const result = await fetchPasskeys()
+    passkeys.value = result.items
+    passkeyMax.value = result.max
+  } catch {
+    // 错误提示已统一处理
+  }
+}
+
+async function handleAddPasskey() {
+  if (!browserSupportsWebAuthn()) {
+    ElMessage.warning('当前浏览器或环境不支持 Passkey')
+    return
+  }
+
+  // 先让用户起名，避免注册完成后系统弹窗还没关闭就又问一次
+  const nickname = await ElMessageBox.prompt('给这台设备起个名字，方便日后在列表里辨认', '绑定 Passkey', {
+    inputPlaceholder: '例如：办公笔记本',
+    inputValidator: (value) => (value || '').length <= 40 || '名称最多 40 个字符',
+    confirmButtonText: '开始绑定',
+    cancelButtonText: '取消'
+  })
+    .then((result) => result.value)
+    .catch(() => null)
+  if (nickname === null) return
+
+  passkeyLoading.value = true
+  try {
+    const { options, challenge_token } = await fetchRegistrationOptions()
+    const credential = await startRegistration({ optionsJSON: options }).catch(() => null)
+    if (!credential) {
+      ElMessage.info('已取消 Passkey 绑定')
+      return
+    }
+
+    await createPasskey({
+      credential,
+      challenge_token,
+      nickname: nickname.trim() || undefined
+    })
+    await loadPasskeys()
+    ElMessage.success('Passkey 已绑定')
+  } catch {
+    // 接口错误已统一提示
+  } finally {
+    passkeyLoading.value = false
+  }
+}
+
+async function handleDeletePasskey(row: PasskeyItem) {
+  const confirmed = await ElMessageBox.confirm(
+    `确认解绑「${row.nickname || '该设备'}」？解绑后该设备将无法免密登录。`,
+    '解绑 Passkey',
+    { type: 'warning', confirmButtonText: '解绑', cancelButtonText: '取消' }
+  ).catch(() => false)
+  if (!confirmed) return
+
+  try {
+    await deletePasskey(row.id)
+    await loadPasskeys()
+    ElMessage.success('已解绑')
+  } catch {
+    // 错误提示已统一处理
+  }
+}
+
 async function copyText(text: string) {
   if (!text) return
 
@@ -495,6 +628,7 @@ onMounted(async () => {
   if (!userStore.userInfo) {
     await userStore.fetchProfile()
   }
+  await loadPasskeys()
   profileForm.email = userStore.userInfo?.email || ''
   profileForm.name = userStore.userInfo?.name || ''
 
@@ -560,6 +694,16 @@ onMounted(async () => {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.passkey-actions {
+  margin-top: 12px;
+  align-items: center;
+}
+
+.muted {
+  color: var(--el-text-color-secondary);
+  font-size: 12px;
 }
 
 .otp-tip {

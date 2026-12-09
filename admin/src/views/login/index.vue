@@ -51,6 +51,17 @@
                 登 录
               </el-button>
             </el-form-item>
+
+            <el-divider class="login-divider">或</el-divider>
+
+            <el-button
+              class="passkey-button"
+              :icon="Key"
+              :loading="passkeyLoading"
+              @click="handlePasskeyLogin"
+            >
+              使用 Passkey 登录
+            </el-button>
           </el-form>
 
           <!-- 第二步：账号开启了两步验证，输入动态码或恢复码 -->
@@ -101,6 +112,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Key, Lock, Message } from '@element-plus/icons-vue'
+import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
+import { fetchAuthenticationOptions } from '@/api/passkey'
 import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
 
@@ -114,6 +127,8 @@ const permissionStore = usePermissionStore()
 const formRef = ref<FormInstance>()
 const otpFormRef = ref<FormInstance>()
 const loading = ref(false)
+// Passkey 登录单独 loading，避免和密码登录互相锁住
+const passkeyLoading = ref(false)
 // 已通过密码校验、等待两步验证时，保存一次性挑战票据
 const otpStep = ref(false)
 const otpToken = ref('')
@@ -184,6 +199,37 @@ function backToPassword() {
   otpStep.value = false
   otpToken.value = ''
   otpForm.code = ''
+}
+
+/** Passkey 免密登录：邮箱定位账号 -> 系统弹窗验签 -> 换 token */
+async function handlePasskeyLogin() {
+  const email = form.email.trim()
+  if (!email) {
+    ElMessage.warning('请先填写邮箱')
+    return
+  }
+  if (!browserSupportsWebAuthn()) {
+    ElMessage.warning('当前浏览器或环境不支持 Passkey')
+    return
+  }
+
+  passkeyLoading.value = true
+  try {
+    const { options, challenge_token } = await fetchAuthenticationOptions(email)
+    // 用户取消系统弹窗时 startAuthentication 会 reject，按取消处理即可
+    const credential = await startAuthentication({ optionsJSON: options }).catch(() => null)
+    if (!credential) {
+      ElMessage.info('已取消 Passkey 登录')
+      return
+    }
+
+    await userStore.loginWithPasskey({ credential, challenge_token })
+    await finishLogin()
+  } catch {
+    // 接口错误已在 axios 拦截器中统一提示
+  } finally {
+    passkeyLoading.value = false
+  }
 }
 
 async function finishLogin() {
@@ -384,6 +430,24 @@ async function finishLogin() {
 .login-button:hover {
   filter: brightness(1.05);
   box-shadow: 0 8px 22px rgba(14, 124, 134, 0.42);
+}
+
+/* Passkey 登录入口：弱化为描边按钮，避免抢走主按钮焦点 */
+.login-divider {
+  margin: 4px 0 14px;
+}
+
+.login-divider :deep(.el-divider__text) {
+  background: transparent;
+  color: var(--c-ink-3);
+  font-size: 12px;
+}
+
+.passkey-button {
+  width: 100%;
+  height: 40px;
+  border-radius: 12px;
+  font-size: 13px;
 }
 
 .demo-alert {
