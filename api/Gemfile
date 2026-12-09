@@ -56,7 +56,8 @@ group :development, :test do
   gem "rswag-specs"
 end
 
-group :development do
+group :development, :test do
+  # CI 的 api 任务在 RAILS_ENV=test 下也要跑 rubocop
   gem "rubocop-rails", require: false
 end
 

@@ -43,6 +43,9 @@ jobs:
       - name: 准备测试数据库
         run: bundle exec rails db:create db:schema:load
 
+      - name: RuboCop 代码检查
+        run: bundle exec rubocop
+
       - name: 运行请求测试
         run: bundle exec rspec
 

@@ -1,0 +1,51 @@
+# RuboCop 配置：拦截真实问题，同时对齐代码库既有风格。
+# 历史遗留问题集中在 .rubocop_todo.yml 里按 cop / 文件排除，新增代码必须通过检查。
+
+inherit_from: .rubocop_todo.yml
+
+plugins:
+  - rubocop-rails
+
+AllCops:
+  TargetRubyVersion: 3.3
+  NewCops: disable
+  SuggestExtensions: false
+  Exclude:
+    - "bin/**/*"
+    - "db/schema.rb"
+    - "vendor/**/*"
+    - "tmp/**/*"
+    - "log/**/*"
+    - "storage/**/*"
+    - "public/**/*"
+
+# ---------- 与现有风格对齐 ----------
+
+# 项目统一使用双引号
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
+# 数组括号内侧留一个空格：[ a, b ]
+Layout/SpaceInsideArrayLiteralBrackets:
+  EnforcedStyle: space
+
+Layout/LineLength:
+  Max: 140
+
+# Windows 检出时行尾可能是 CRLF，交给 .gitattributes 统一，不在 lint 里报错
+Layout/EndOfLine:
+  Enabled: false
+
+# ---------- 不做的检查 ----------
+
+# 复杂度、方法长度由代码评审把关，不设硬门槛
+Metrics:
+  Enabled: false
+
+# 不强制文件头注释与 frozen_string_literal
+Style/Documentation:
+  Enabled: false
+Style/FrozenStringLiteralComment:
+  Enabled: false

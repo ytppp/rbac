@@ -88,6 +88,6 @@
 
 - [x] E1 社区端安全中心：登录设备列表与下线、安全活动时间线（`app/app/pages/security.vue`，顶栏「账号安全」入口）
 - [x] E2 登录日志关联会话：`login_logs` 增加 `sid`，异常登录可直接在后台下线对应设备
-- [ ] E3 Rubocop 基线治理：生成 `.rubocop_todo.yml`，CI 只拦新增问题（存量 4786 条）
+- [x] E3 Rubocop 基线治理：`.rubocop.yml` 对齐现有风格（双引号 / 数组括号空格 / 关闭 Metrics），存量问题收进 `.rubocop_todo.yml`，CI 的 api 任务新增 rubocop 步骤只拦新增问题
 - [x] E4 生产部署清单：README「生产部署清单」章节（SMTP 实发验证、清理任务 cron、`health:monitor` 定时调用、备份与回滚）
 - [ ] E5 e2e 覆盖安全链路：Passkey、两步验证、设备下线、安全活动时间线

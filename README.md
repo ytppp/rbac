@@ -451,6 +451,7 @@ docker compose exec api ruby bin/rails db:seed
 ```bash
 cd api
 bin/rails db:test:prepare
+bundle exec rubocop   # 代码检查：存量问题在 .rubocop_todo.yml 基线下豁免，新增代码必须通过
 bundle exec rspec
 ```
 
