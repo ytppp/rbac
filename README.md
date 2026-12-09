@@ -488,6 +488,7 @@ curl -fsS http://127.0.0.1:3000/health        # 返回 200 即通过
 必填项检查：
 
 - `SECRET_KEY_BASE`（`openssl rand -hex 64`）、`JWT_SECRET`（`openssl rand -hex 32`）、`DB_PASSWORD`、`REDIS_PASSWORD`
+  - 这两项留空、仍是 `please-change-me` 或长度不足 32 位时，`api` 容器会直接启动失败并给出提示（启动自检，不是警告）
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD`（留空则不创建超管；首次登录后立即改密）
 - `OTP_ENABLED=true`，并确认 `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_ID` 与实际后台域名一致
 - `CORS_ORIGINS`、`PUBLIC_API_ORIGIN`、`PUBLIC_UPLOAD_BASE`、`SITE_BASE`、`ADMIN_BASE`
