@@ -276,4 +276,45 @@ RSpec.describe "Api::V1::Otp", type: :request do
       expect(response).to have_http_status(:ok)
     end
   end
+
+  describe "开发环境关闭两步验证总开关" do
+    let(:system_role) { create(:role, permission_codes: ["system:user:list"]) }
+    let(:admin) { create(:user, email: "dev_otp@example.com", password: "Password@123") }
+
+    before do
+      admin.roles << system_role
+      allow(User).to receive(:otp_globally_enabled?).and_return(false)
+    end
+
+    # 绕过 auth_headers 的自动绑定，直接验证强制策略是否失效
+    def raw_headers(target)
+      token = JsonWebToken.encode_access(target.id, token_version: target.token_version)
+      { "Authorization" => "Bearer #{token}" }
+    end
+
+    it "高权限账号不再被强制绑定，可直接访问业务接口" do
+      get "/api/v1/users", headers: raw_headers(admin)
+
+      expect(response).to have_http_status(:ok)
+    end
+
+    it "已启用两步验证的账号登录也不再要求动态码" do
+      enable_otp!(admin)
+
+      post "/api/v1/auth/login", params: { email: admin.email, password: "Password@123", client: "admin" }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["otp_required"]).to be_nil
+      expect(json_body["access_token"]).to be_present
+    end
+
+    it "关闭后不再接受两步验证票据" do
+      enable_otp!(admin)
+      otp_token = JsonWebToken.encode_otp(admin.id, token_version: admin.token_version)
+
+      post "/api/v1/auth/otp/verify", params: { otp_token: otp_token, code: current_code(admin) }
+
+      expect(response).to have_http_status(:unauthorized)
+    end
+  end
 end

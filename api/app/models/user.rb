@@ -79,6 +79,12 @@ class User < ApplicationRecord
   # 持有 system:* 权限的账号视为高权限账号，必须开启两步验证
   OTP_REQUIRED_PERMISSION_PREFIX = "system:".freeze
 
+  # 两步验证总开关：默认只在生产环境启用，
+  # 开发 / 测试避免每次登录都要输动态码；需要联调时用 OTP_ENABLED=true 打开。
+  def self.otp_globally_enabled?
+    ENV.fetch("OTP_ENABLED", Rails.env.production?.to_s) == "true"
+  end
+
   # 已扫码但还没确认：只落了密钥，尚未启用
   def otp_configured?
     otp_secret.present?
@@ -88,13 +94,20 @@ class User < ApplicationRecord
     otp_configured? && otp_enabled_at.present?
   end
 
+  # 登录是否需要动态码：总开关打开且本人已启用才挑战
+  def otp_login_required?
+    self.class.otp_globally_enabled? && otp_enabled?
+  end
+
   def otp_issuer
     ENV["OTP_ISSUER"].presence || OTP_ISSUER_FALLBACK
   end
 
   # 高权限账号（超管或持有 system:* 权限）未开启两步验证时必须先绑定。
   # 已启用的账号不再拦截；普通注册用户没有 system:* 权限，不受影响。
+  # 开发环境默认关闭该策略，只有生产（或显式 OTP_ENABLED=true）才会强制。
   def otp_setup_required?
+    return false unless self.class.otp_globally_enabled?
     return false if otp_enabled?
     return true if super_admin?
 

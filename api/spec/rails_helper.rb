@@ -2,6 +2,8 @@ require "spec_helper"
 # 强制测试环境：无论 Dockerfile / docker-compose 注入了什么 RAILS_ENV，
 # 跑 RSpec 一律切到 test，避免开发库被污染、测试数据跑错库。
 ENV["RAILS_ENV"] = "test"
+# 测试环境按生产口径启用两步验证，覆盖强制绑定与登录挑战用例
+ENV["OTP_ENABLED"] = "true"
 require_relative "../config/environment"
 
 abort("The Rails environment is running in production mode!") if Rails.env.production?

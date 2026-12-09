@@ -61,9 +61,9 @@ module Api
 
         user.lift_expired_ban!
         return render_error(:forbidden, user.ban_message) if user.disabled?
-        # 票据签发后改密 / 封禁会让 ver 变化；关闭两步验证后也不能继续走这条通道
+        # 票据签发后改密 / 封禁会让 ver 变化；关闭两步验证或环境开关关闭后也不能继续走这条通道
         return render_error(:unauthorized, "登录状态已失效，请重新登录") unless token_version_match?(user, payload)
-        return render_error(:unauthorized, "验证已失效，请重新登录") unless user.otp_enabled?
+        return render_error(:unauthorized, "验证已失效，请重新登录") unless user.otp_login_required?
 
         code = params[:code].to_s.strip
         unless user.verify_otp_code(code) || user.verify_recovery_code!(code)
@@ -181,9 +181,10 @@ module Api
         throttle!(key: "auth/otp_verify:#{digest[0, 16]}", limit: 10, period: 5.minutes)
       end
 
-      # 只有后台登录且账号已启用两步验证时才拦截；社区端（app）保持原样
+      # 只有后台登录、账号已启用两步验证且总开关打开时才拦截；
+      # 社区端（app）与开发环境保持原样
       def otp_challenge_required?(user)
-        params[:client].to_s == "admin" && user.otp_enabled?
+        params[:client].to_s == "admin" && user.otp_login_required?
       end
     end
   end
