@@ -280,3 +280,4 @@ end
 1. `docker compose exec api bundle exec rspec`（328 examples, 0 failures）。
 2. `docker compose exec admin npm run lint` + `npm run build`。
 3. 开发环境实测：登录不再要求动态码；生产（或 `OTP_ENABLED=true`）高权限账号强制绑定。
+4. `cd e2e && npx playwright test`：`security.spec.ts` 覆盖账号安全页入口、当前设备与登录活动、下线其他设备后 token 立即失效、两步验证绑定 / 关闭留痕。

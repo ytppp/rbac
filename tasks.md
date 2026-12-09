@@ -90,4 +90,4 @@
 - [x] E2 登录日志关联会话：`login_logs` 增加 `sid`，异常登录可直接在后台下线对应设备
 - [x] E3 Rubocop 基线治理：`.rubocop.yml` 对齐现有风格（双引号 / 数组括号空格 / 关闭 Metrics），存量问题收进 `.rubocop_todo.yml`，CI 的 api 任务新增 rubocop 步骤只拦新增问题
 - [x] E4 生产部署清单：README「生产部署清单」章节（SMTP 实发验证、清理任务 cron、`health:monitor` 定时调用、备份与回滚）
-- [ ] E5 e2e 覆盖安全链路：Passkey、两步验证、设备下线、安全活动时间线
+- [x] E5 e2e 覆盖安全链路：`e2e/tests/security.spec.ts` 覆盖顶栏进入账号安全页、当前设备与登录活动、下线其他设备后 token 立即失效、两步验证绑定 / 关闭与安全活动留痕；Passkey 依赖 admin 端与虚拟认证器，仍由 rspec 覆盖
