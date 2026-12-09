@@ -26,4 +26,5 @@ RSpec.configure do |config|
 
   # 让 ActiveJob matchers（have_enqueued_job）可用
   ActiveJob::Base.queue_adapter = :test
+  config.include ActiveJob::TestHelper
 end

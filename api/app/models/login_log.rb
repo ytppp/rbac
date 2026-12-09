@@ -33,6 +33,7 @@ class LoginLog < ApplicationRecord
         abnormal_reason: reasons.presence&.join("；")
       )
       notify_abnormal(user, log, reasons) if reasons.any?
+      send_login_alert(log, reasons) if reasons.any?
       log
     end
 
@@ -88,6 +89,15 @@ class LoginLog < ApplicationRecord
         title: "异常登录提醒",
         body: "检测到你的账号于 #{log.created_at.strftime('%Y-%m-%d %H:%M')} 从 IP #{log.ip.presence || '未知'} 登录：#{reasons.join('；')}。如非本人操作，请立即修改密码。"
       )
+    end
+
+    # 异常登录邮件提醒：异步投递，发不出去也不影响本次登录
+    def send_login_alert(log, reasons)
+      return if ENV.fetch("LOGIN_ALERT_ENABLED", "true") == "false"
+
+      UserMailer.login_alert(log, reasons).deliver_later
+    rescue StandardError => e
+      Rails.logger.warn("[login_alert] 异常登录邮件投递失败：#{e.class}: #{e.message}")
     end
   end
 end
