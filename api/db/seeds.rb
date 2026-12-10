@@ -553,9 +553,17 @@ note_seeds = [
   }
 ]
 
+# 演示内容的状态分布：已发布占多数（app 首页与标签页 / 频道页要有多条可见内容），
+# 其余少量覆盖待审 / 草稿 / 驳回 / 下架 / 排期，方便在后台演示审核流程与状态流转
+note_status_cycle = %w[
+  published published published published published
+  pending draft rejected archived scheduled
+].freeze
+
 if demo_content?
   note_seeds.each_with_index do |seed, index|
     note = Note.find_or_initialize_by(title: seed[:title])
+    status = note_status_cycle[index % note_status_cycle.length]
     note.assign_attributes(
       cover_url: "#{note_image_api}?prompt=#{ERB::Util.url_encode(seed[:prompt])}&image_size=#{seed[:size]}",
       cover_ratio: note_cover_ratios.fetch(seed[:size]),
@@ -564,8 +572,9 @@ if demo_content?
       likes_count: seed[:likes],
       channel: seed[:channel],
       sort: index + 1,
-      # seed 数据一律从 draft 起，超管登录后可在审核模块批量通过
-      status: "draft"
+      status: status,
+      # 排期态必须有未来的发布时间，否则模型校验不通过
+      scheduled_at: status == "scheduled" ? 1.day.from_now : nil
     )
     note.save!
   end
@@ -593,4 +602,4 @@ channel_seeds.each do |seed|
   )
 end
 
-puts "内容初始化完成：#{Note.count} 条内容 / #{Channel.count} 个频道"
+puts "内容初始化完成：#{Note.count} 条内容（已发布 #{Note.published.count} 条）/ #{Channel.count} 个频道"
