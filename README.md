@@ -317,6 +317,9 @@ npm run dev
 | DELETE | `/auth/logout` | 登出（前端清除 token）         | 登录即可 |
 | GET    | `/auth/me`     | 当前用户信息 + 权限码           | 登录即可 |
 | GET    | `/menus`       | 当前用户可见的菜单树             | 登录即可 |
+| POST   | `/auth/otp/verify` | 密码通过后校验动态码 / 恢复码，签发 token | 公开（凭 `otp_token`） |
+| POST   | `/auth/passkey/options` | 按邮箱下发 Passkey 登录挑战 | 公开 |
+| POST   | `/auth/passkey/verify` | 校验 Passkey 断言并签发 token | 公开 |
 
 ### 用户
 
@@ -328,6 +331,7 @@ npm run dev
 | PATCH  | `/users/:id`          | 编辑（含角色分配`role_ids`）                     | `system:user:update` |
 | PATCH  | `/users/:id/status`   | 启用 / 禁用                                 | `system:user:update` |
 | PATCH  | `/users/:id/password` | 管理员重置密码                                 | `system:user:update` |
+| PATCH  | `/users/:id/otp/reset` | 重置该账号的两步验证（设备丢失兜底）               | `system:user:update` |
 | DELETE | `/users/:id`          | 删除                                      | `system:user:delete` |
 
 ### 角色
@@ -361,7 +365,15 @@ npm run dev
 | GET   | `/profile/sessions` | 在线登录设备列表，标记当前设备   |
 | DELETE | `/profile/sessions/:id` | 下线指定设备（对应 token 立即失效） |
 | DELETE | `/profile/sessions` | 下线除当前设备外的全部设备     |
-| GET   | `/profile/security_events` | 最近安全活动时间线（登录 / 改密 / 强认证变更） |
+| GET   | `/profile/security_events` | 最近安全活动时间线（登录 / 改密 / 强认证变更），支持 `page` / `per_page` |
+| POST  | `/profile/otp/setup` | 生成待确认的两步验证密钥（密钥 / otpauth 链接 / 二维码） |
+| POST  | `/profile/otp/confirm` | 输入 6 位动态码确认启用，返回一次性恢复码 |
+| DELETE | `/profile/otp` | 关闭两步验证（需密码 + 动态码 / 恢复码） |
+| POST  | `/profile/otp/recovery_codes` | 重新生成恢复码，旧码全部作废 |
+| GET   | `/profile/passkeys` | 已绑定的 Passkey 设备列表（含上限） |
+| POST  | `/profile/passkeys/options` | 生成 Passkey 注册挑战 |
+| POST  | `/profile/passkeys` | 校验注册断言并落库 |
+| DELETE | `/profile/passkeys/:id` | 解绑 Passkey 设备 |
 
 ### 响应约定
 
@@ -464,7 +476,71 @@ docker compose exec -e RAILS_ENV=test api bundle exec rspec
 
 已包含：登录成功 / 密码错误 / 账号禁用、无 token 访问、权限码校验通过 / 403、超级管理员旁路、超管账号保护与越权提权拦截，以及内容接口的公开访问、字段契约、频道过滤、关键词搜索与排序等用例。
 
-## 十一、生产部署清单
+## 十一、两步验证与 Passkey
+
+管理后台账号的两种强认证方式，都在「个人中心 → 账号安全」自助管理；社区端（app）不提供配置入口，只在「账号安全」页展示这些操作留下的安全活动记录。两者都只影响**登录那一步**，登录成功后签发的仍是同一套 access / refresh token，退出登录、下线其他设备、`token_version` 递增等会话机制对它们完全一致。
+
+### 1. 两步验证（TOTP）
+
+作用：密码之外再校验验证器 App 上的 6 位动态码（Google Authenticator、1Password、微软验证器等都能扫码）。密码被撞库、被偷看、被钓鱼走，攻击者仍然缺这一环，登不进后台。
+
+**启用**：个人中心 → 两步验证 →「启用」→ 扫码或手输密钥 → 输入 6 位动态码确认 → 页面展示 **10 个恢复码**（只出现这一次，请离线保存）。启用成功会写一条 `otp_enable` 安全活动并发邮件通知。
+
+**登录**：登录请求带 `client=admin` 且本人已启用时，后端不直接发 token，而是返回 `{ otp_required: true, otp_token }`（默认 5 分钟，`OTP_TOKEN_MINUTES` 可调）；登录页切到第二步，输入动态码或恢复码调用 `/auth/otp/verify` 才签发 token，安全活动记为「两步验证登录」。
+
+细节：
+
+- 挑战只对后台登录生效（`client=admin`），社区端登录不受影响。
+- 同一个动态码只能用一次：校验时以 `otp_last_used_at` 为下界，防止 30 秒窗口内被重放；同时允许前后 30 秒时钟漂移。
+- 恢复码用 bcrypt 存摘要、用一次即作废；「重新生成」会让旧恢复码全部失效。
+- 关闭两步验证、重生成恢复码都要「密码 + 动态码 / 恢复码」双校验，并写安全活动 + 发邮件，账号被盗时能立刻察觉。
+- 挑战与验签都有限流兜住暴力尝试：动态码校验按票据 10 次 / 5 分钟，个人中心的启用 / 关闭 / 恢复码接口按 IP 10 次 / 1 分钟。
+- 设备丢失：管理员在「用户管理」点「重置两步验证」（`PATCH /users/:id/otp/reset`），该账号之后只校验密码。
+
+### 2. Passkey（WebAuthn）
+
+作用：用设备自带的生物识别（指纹 / 人脸 / 系统 PIN）代替密码，私钥不出设备；凭证与域名绑定，因此天然抗钓鱼——即使被引导到假站点，浏览器也不会把凭证交出去。
+
+**启用**：个人中心 →「Passkey 免密登录」→「绑定」→ 浏览器弹出系统验证 → 给设备起名 → 落库。单账号最多绑 5 个。绑定 / 解绑都会发邮件并记录 `passkey_add` / `passkey_remove`。
+
+**登录**：登录页点「使用 Passkey 登录」→ 填邮箱 → 后端按该账号已绑凭证下发挑战 → 系统弹窗验签 → `/auth/passkey/verify` 换 token，安全活动记为「Passkey 登录」。
+
+细节：
+
+- 挑战放在签名票据里（`WebauthnChallenge`），服务端不存状态，5 分钟有效；注册与登录用途分开，票据不能混用。
+- `sign_count` 必须单调递增，用于识别被克隆的认证器；一致性校验失败会记一条登录失败日志。
+- 密码登录始终保留，解绑最后一个 Passkey 也不会把账号锁死。
+- 已经绑定 Passkey 的账号视同具备强认证，不再被强制要求开 TOTP。
+
+### 3. 两者的取舍
+
+| 维度 | 两步验证（TOTP） | Passkey |
+| --- | --- | --- |
+| 登录方式 | 密码 + 动态码 | 免密（邮箱 + 设备验签） |
+| 抗钓鱼 | 弱，实时钓鱼可转发动态码 | 强，凭证与域名绑定 |
+| 依赖 | 任意验证器 App | 支持 WebAuthn 的浏览器 + 设备 |
+| 丢失兜底 | 恢复码 / 管理员重置 | 其他已绑定设备 / 密码登录 |
+
+建议：高权限账号优先 Passkey；团队里设备条件不一致时用 TOTP 兜底。生产环境两者至少有其一，否则高权限账号会被拦截（见下）。
+
+### 4. 环境变量与强制策略
+
+```ini
+OTP_ENABLED=true                    # 默认等于 Rails.env.production?，开发 / 测试不启用
+OTP_ISSUER=行迹                     # 验证器里显示的发证方名称
+OTP_TOKEN_MINUTES=5                 # 动态码挑战票据有效期
+WEBAUTHN_RP_NAME=行迹
+WEBAUTHN_RP_ID=admin.example.com    # 必须是允许来源域名的后缀
+WEBAUTHN_ORIGINS=https://admin.example.com   # 逗号分隔，可写多个
+```
+
+- `OTP_ENABLED` 打开后，**高权限账号**（超管或持有 `system:*` 权限）若既未开两步验证、也未绑 Passkey，除绑定所必需的白名单接口外一律返回 403（`OTP_SETUP_ALLOWED_ACTIONS`），登录后会直接被引导到绑定页。
+- `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_ID` 必须与后台实际访问域名一致，否则浏览器会因来源不匹配拒绝调用；开发默认只允许 `http://localhost:5173` 与 `http://127.0.0.1:5173`。
+- Passkey 要求安全上下文：生产必须 https（`localhost` 例外）。
+
+e2e（[`security.spec.ts`](e2e/tests/security.spec.ts)）覆盖了两步验证的绑定与关闭链路；Passkey 需要浏览器虚拟认证器，暂未纳入。
+
+## 十二、生产部署清单
 
 ### 1. 前置条件
 
@@ -516,7 +592,7 @@ curl -fsS http://127.0.0.1:3000/health        # 返回 200 即通过
 - 图片迁移：本地图片转对象存储前先执行 `DRY_RUN=true` 演练，确认数量后再实跑 `rake uploads:migrate_to_s3`。
 - 回滚：镜像 tag 用 commit sha（`IMAGE_TAG`），回滚时改回上一个 tag 重新 `up -d`；数据库迁移不可自动回退，涉及结构变更前先备份。
 
-## 十二、常见问题
+## 十三、常见问题
 
 ### 1. 新增 gem 后接口报「uninitialized constant」
 
