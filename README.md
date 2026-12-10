@@ -515,3 +515,24 @@ curl -fsS http://127.0.0.1:3000/health        # 返回 200 即通过
 - 数据：`pg_dump` 每日备份数据库，`uploads_data` 卷与对象存储桶按保留策略备份。
 - 图片迁移：本地图片转对象存储前先执行 `DRY_RUN=true` 演练，确认数量后再实跑 `rake uploads:migrate_to_s3`。
 - 回滚：镜像 tag 用 commit sha（`IMAGE_TAG`），回滚时改回上一个 tag 重新 `up -d`；数据库迁移不可自动回退，涉及结构变更前先备份。
+
+## 十二、常见问题
+
+### 1. 新增 gem 后接口报「uninitialized constant」
+
+现象：`bundle install` 之后 `rspec` 全绿，但跑着的服务调用新 gem 时报未初始化常量，例如：
+
+```
+NameError: uninitialized constant Api::V1::WebauthnController::WebAuthn
+```
+
+原因：Rails 只在**进程启动时**执行一次 `Bundler.require`。开发环境的热重载只重新加载 `app/` 下的类，不会重新加载 gem 常量；如果 api 容器在 gem 装进 bundle 之前就已经启动，旧进程里始终没有这个常量。
+
+处理：
+
+```bash
+docker compose exec api bundle install
+docker compose restart api sidekiq   # 让新 gem 进入进程
+```
+
+判断方法：`bundle exec ruby -e "require '我们要用的 gem'"` 或 `bundle list | grep 名称` 能正常输出，说明 gem 已安装，问题只在旧进程，重启即可，不用改代码。
