@@ -1,0 +1,30 @@
+name: tracemark_app
+description: "行迹 Tracemark 社区移动端 · Flutter（Android + iOS 一套代码）"
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  # 网络：复用 api/ 的 JSON 接口，统一处理 401 续期
+  dio: ^5.7.0
+  # 本地持久化：token、搜索历史、草稿
+  shared_preferences: ^2.3.2
+  # 图片缓存：瀑布流封面 / 正文多图
+  cached_network_image: ^3.4.1
+  # 发布时选择封面图
+  image_picker: ^1.1.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true

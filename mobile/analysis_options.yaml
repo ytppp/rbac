@@ -1,0 +1,9 @@
+include: package:flutter_lints/flutter.yaml
+
+linter:
+  rules:
+    # 中文文案频繁使用单引号 / 双引号混排，不强制单一风格
+    prefer_single_quotes: false
+    # 项目里大量「先占位后填充」的字面量，不强求 const
+    prefer_const_constructors: false
+    prefer_const_literals_to_create_immutables: false

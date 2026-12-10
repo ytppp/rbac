@@ -5,3 +5,7 @@
 
 # 数据库备份产物（deploy/backup/backup.sh 默认写到这里）
 backups/
+
+# 本地临时文件与工具产物
+.tmp/
+.workbuddy/
