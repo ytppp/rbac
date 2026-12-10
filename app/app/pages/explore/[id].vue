@@ -91,7 +91,12 @@
 
         <!-- 内容区：标题 + 目录 + 分段正文 -->
         <div class="content-col">
-          <p class="travel-eyebrow mt-0 mb-8px">{{ note.channel }}</p>
+          <NuxtLink
+            :to="localePath(`/channel/${encodeURIComponent(note.channel)}`)"
+            class="travel-eyebrow detail-channel mt-0 mb-8px"
+          >
+            {{ note.channel }}
+          </NuxtLink>
           <h1 class="detail-title">{{ note.title }}</h1>
 
           <div class="detail-meta">
@@ -305,9 +310,9 @@ useHead({
   ],
 })
 
-/** 点标签跳到搜索结果页，按标签浏览 */
+/** 点标签进入标签聚合页，按标签浏览全部内容 */
 function goTag(tagName: string) {
-  navigateTo(localePath({ path: '/search', query: { tag: tagName } }))
+  navigateTo(localePath(`/tag/${encodeURIComponent(tagName)}`))
 }
 
 // 举报：登录后可提交，同一内容 / 评论只能举报一次
@@ -696,6 +701,16 @@ function handleContentClick(event: MouseEvent) {
   font-weight: 600;
   line-height: 1.35;
   letter-spacing: 0.01em;
+}
+
+/* 频道名做成入口：点进去看该频道的聚合页 */
+.detail-channel {
+  display: inline-block;
+  text-decoration: none;
+}
+
+.detail-channel:hover {
+  color: var(--el-color-primary);
 }
 
 @media (min-width: 768px) {

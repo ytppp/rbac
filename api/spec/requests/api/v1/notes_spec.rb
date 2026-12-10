@@ -64,6 +64,25 @@ RSpec.describe "内容接口（app 模块）", type: :request do
     expect(json_body["meta"]["total"]).to eq(0)
   end
 
+  it "按标签过滤" do
+    outfit.tags = [Tag.find_or_create_by!(name: "夏日")]
+
+    get "/api/v1/notes", params: { tag: "夏日" }
+
+    expect(json_body["items"].map { |item| item["title"] }).to eq(["夏日清爽穿搭"])
+  end
+
+  it "sort=hot 时按点赞数倒序，供标签页 / 频道页使用" do
+    coffee.update_column(:likes_count, 10)
+    outfit.update_column(:likes_count, 3)
+
+    get "/api/v1/notes", params: { channel: "美食", sort: "hot" }
+    expect(json_body["items"].map { |item| item["title"] }).to eq(["自制生椰拿铁"])
+
+    get "/api/v1/notes", params: { sort: "hot" }
+    expect(json_body["items"].map { |item| item["title"] }).to eq(["自制生椰拿铁", "夏日清爽穿搭"])
+  end
+
   it "按 sort 升序返回" do
     get "/api/v1/notes"
 

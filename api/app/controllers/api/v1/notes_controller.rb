@@ -20,8 +20,9 @@ module Api
           .in_channel(params[:channel])
           .with_tag(params[:tag])
           .search(params[:keyword])
-          .feed_order
           .includes(:user, :tags)
+        # 标签页 / 频道页支持「热门」排序，其余情况保持首页的置顶 / 推荐顺序
+        scope = params[:sort].to_s == "hot" ? scope.hot_order : scope.feed_order
         paginated = paginate(scope)
         note_ids = paginated.map(&:id)
 

@@ -51,6 +51,9 @@ class Note < ApplicationRecord
   # app 首页排序：置顶 > 推荐 > 手动排序 > id
   scope :feed_order, -> { order(pinned: :desc, recommended: :desc, sort: :asc, id: :asc) }
 
+  # 标签页 / 频道页的「热门」排序：先按点赞数，再按新发布
+  scope :hot_order, -> { order(likes_count: :desc, id: :desc) }
+
   # app 端只暴露已发布内容
   scope :published, -> { where(status: :published) }
 

@@ -69,6 +69,23 @@
     "taggedWith": "标签「{tag}」下的内容",
     "empty": "没有找到相关内容，换个关键词试试"
   },
+  "collection": {
+    "sortLatest": "最新",
+    "sortHot": "热门",
+    "back": "返回首页",
+    "count": "共 {count} 条内容",
+    "loadFailed": "内容加载失败，请稍后重试"
+  },
+  "tagPage": {
+    "eyebrow": "TAG",
+    "title": "标签 · {name}",
+    "empty": "这个标签下还没有内容"
+  },
+  "channelPage": {
+    "eyebrow": "CHANNEL",
+    "title": "频道 · {name}",
+    "empty": "这个频道下还没有内容"
+  },
   "comment": {
     "title": "评论",
     "sortHot": "最热",

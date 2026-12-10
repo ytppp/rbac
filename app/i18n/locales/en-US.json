@@ -69,6 +69,23 @@
     "taggedWith": "Content tagged {tag}",
     "empty": "Nothing found. Try another keyword."
   },
+  "collection": {
+    "sortLatest": "Latest",
+    "sortHot": "Popular",
+    "back": "Back to home",
+    "count": "{count} posts",
+    "loadFailed": "Failed to load content. Please try again later."
+  },
+  "tagPage": {
+    "eyebrow": "TAG",
+    "title": "Tag · {name}",
+    "empty": "No posts under this tag yet"
+  },
+  "channelPage": {
+    "eyebrow": "CHANNEL",
+    "title": "Channel · {name}",
+    "empty": "No posts in this channel yet"
+  },
   "comment": {
     "title": "Comments",
     "sortHot": "Top",
