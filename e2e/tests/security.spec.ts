@@ -1,14 +1,11 @@
-import { createHmac } from 'node:crypto'
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test'
 
 /**
- * 账号安全链路：社区端安全中心、多设备下线、两步验证绑定 / 关闭。
+ * 账号安全链路：社区端安全中心、多设备下线、两步验证（Passkey）相关接口。
  *
  * 说明：
- *   - 开发编排里 OTP_ENABLED=false，登录本身不校验动态码，所以这里验证的是
- *     「绑定 / 关闭两步验证」的完整接口链路与安全活动留痕，而不是后台登录挑战。
- *   - Passkey 需要 admin 端页面与浏览器虚拟认证器（CDP WebAuthn），未纳入 e2e，
- *     已由后端 webauthn 相关 rspec 覆盖，手工验收见 README 部署清单。
+ *   - 两步验证改由 Passkey 承担，绑定需要浏览器虚拟认证器（CDP WebAuthn），
+ *     未纳入 e2e；这里覆盖绑定入口与管理员重置兜底，验签链路由 rspec 覆盖。
  */
 const API = process.env.API_BASE_URL || 'http://localhost:3000/api/v1'
 const APP = process.env.APP_BASE_URL || 'http://localhost:3001'
@@ -55,33 +52,6 @@ async function signInAs(page: Page, access: string, refresh: string) {
     { name: 'community_access_token', value: access, url: APP },
     { name: 'community_refresh_token', value: refresh, url: APP },
   ])
-}
-
-/** 与后端 ROTP 对齐的 6 位 TOTP（SHA1 / 30 秒窗口） */
-function totp(secret: string) {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
-  const clean = secret.replace(/=+$/, '').toUpperCase()
-
-  let bits = ''
-  for (const char of clean) {
-    const index = alphabet.indexOf(char)
-    if (index >= 0) bits += index.toString(2).padStart(5, '0')
-  }
-
-  const bytes: number[] = []
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(Number.parseInt(bits.slice(i, i + 8), 2))
-
-  const counter = Math.floor(Date.now() / 1000 / 30)
-  const buffer = Buffer.alloc(8)
-  buffer.writeUInt32BE(Math.floor(counter / 2 ** 32), 0)
-  buffer.writeUInt32BE(counter % 2 ** 32, 4)
-
-  const digest = createHmac('sha1', Buffer.from(bytes)).update(buffer).digest()
-  const offset = digest[digest.length - 1] & 0x0f
-  const binary = ((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16)
-    | ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff)
-
-  return String(binary % 1_000_000).padStart(6, '0')
 }
 
 test('顶栏进入账号安全页：当前设备标记与登录活动可见', async ({ page, request }) => {
@@ -189,38 +159,28 @@ test('英文站点安全活动不混排中文说明', async ({ page, request }) 
   }
 })
 
-test('两步验证绑定与关闭：恢复码可用，安全活动完整留痕', async ({ request }) => {
+test('两步验证改由 Passkey 承担：绑定入口可用，管理员重置清空设备', async ({ request }) => {
   const suffix = Date.now()
   const admin = await adminToken(request)
   const user = await registerUser(request, suffix)
   const auth = { Authorization: `Bearer ${user.access}` }
 
   try {
-    const setup = await request.post(`${API}/profile/otp/setup`, { headers: auth })
-    expect(setup.status(), '获取两步验证密钥').toBe(200)
-    const secret = (await setup.json()).secret as string
-    expect(secret).toBeTruthy()
+    // 个人中心能拿到绑定入口：空列表 + 设备上限
+    const list = await request.get(`${API}/profile/passkeys`, { headers: auth })
+    expect(list.status(), '读取 Passkey 列表').toBe(200)
+    const listBody = await list.json()
+    expect(listBody.items).toHaveLength(0)
+    expect(listBody.max).toBeGreaterThan(0)
 
-    const confirm = await request.post(`${API}/profile/otp/confirm`, {
-      headers: auth,
-      data: { code: totp(secret) },
+    // 管理员重置是设备丢失兜底，调用后不会残留设备
+    const reset = await request.patch(`${API}/users/${user.userId}/passkeys/reset`, {
+      headers: { Authorization: `Bearer ${admin}` },
     })
-    expect(confirm.status(), '确认启用两步验证').toBe(200)
-    const recoveryCodes = (await confirm.json()).recovery_codes as string[]
-    expect(recoveryCodes).toHaveLength(10)
+    expect(reset.status(), '管理员重置两步验证').toBe(200)
 
-    const afterEnable = await request.get(`${API}/profile/security_events`, { headers: auth })
-    expect((await afterEnable.json()).items[0].action).toBe('otp_enable')
-
-    // 关闭需要密码 + 动态码（或恢复码）；用恢复码避开 30 秒窗口复用的限制
-    const disable = await request.delete(`${API}/profile/otp`, {
-      headers: auth,
-      data: { password: PASSWORD, code: recoveryCodes[0] },
-    })
-    expect(disable.status(), '关闭两步验证').toBe(200)
-
-    const afterDisable = await request.get(`${API}/profile/security_events`, { headers: auth })
-    expect((await afterDisable.json()).items[0].action).toBe('otp_disable')
+    const afterReset = await request.get(`${API}/profile/passkeys`, { headers: auth })
+    expect((await afterReset.json()).items).toHaveLength(0)
   } finally {
     await cleanupUser(request, admin, user.userId)
   }

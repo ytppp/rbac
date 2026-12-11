@@ -3,7 +3,7 @@
 class AdminAuditLog < ApplicationRecord
   # 动作码：覆盖用户 / 角色 / 权限 / 内容 / 标签 / 举报等后台写操作
   ACTIONS = %w[
-    create update delete status reset_password reset_otp revoke_session
+    create update delete status reset_password reset_passkeys revoke_session reset_otp
     submit withdraw save_draft approve reject archive restore force_publish auto_pending
     schedule_publish unschedule
     flag handle_report
@@ -19,6 +19,7 @@ class AdminAuditLog < ApplicationRecord
     "delete" => "删除",
     "status" => "启停",
     "reset_password" => "重置密码",
+    "reset_passkeys" => "重置两步验证",
     "reset_otp" => "重置两步验证",
     "revoke_session" => "下线登录设备",
     "submit" => "提交审核",

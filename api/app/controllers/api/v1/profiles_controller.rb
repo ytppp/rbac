@@ -10,7 +10,7 @@ module Api
           user: UserSerializer.render(current_user),
           roles: current_user.roles.map { |role| { id: role.id, name: role.name, code: role.code } },
           permissions: current_user.permission_codes,
-          otp_setup_required: current_user.otp_setup_required?
+          otp_setup_required: current_user.strong_auth_required?
         }
       end
 

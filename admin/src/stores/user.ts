@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import { getMe, login as loginApi, logout as logoutApi, verifyOtp as verifyOtpApi } from '@/api/auth'
+import { getMe, login as loginApi, logout as logoutApi } from '@/api/auth'
 import { verifyPasskey as verifyPasskeyApi } from '@/api/passkey'
 import { getToken, removeTokens, setTokens } from '@/utils/auth'
 import type { LoginResult, UserInfo } from '@/types'
@@ -31,7 +31,7 @@ export const useUserStore = defineStore('user', () => {
     return codes.every((code) => permissions.value.includes(code))
   }
 
-  /** 登录：账号开启两步验证时返回挑战票据，由登录页继续验证 */
+  /** 登录：账号绑定 Passkey 时返回挑战票据，由登录页继续验签 */
   async function login(payload: { email: string; password: string }) {
     const result = await loginApi(payload)
     if ('otp_required' in result) return result
@@ -40,14 +40,7 @@ export const useUserStore = defineStore('user', () => {
     return result
   }
 
-  /** 两步验证通过后写入登录态 */
-  async function verifyOtp(payload: { otp_token: string; code: string }) {
-    const result = await verifyOtpApi(payload)
-    applySession(result)
-    return result
-  }
-
-  /** Passkey 验签通过后写入登录态（后端直接返回正式 token） */
+  /** Passkey 验签通过后写入登录态（免密登录与两步验证共用） */
   async function loginWithPasskey(payload: Parameters<typeof verifyPasskeyApi>[0]) {
     const result = await verifyPasskeyApi(payload)
     applySession(result)
@@ -103,7 +96,6 @@ export const useUserStore = defineStore('user', () => {
     hasAllPermissions,
     login,
     loginWithPasskey,
-    verifyOtp,
     fetchProfile,
     logout,
     reset

@@ -16,9 +16,8 @@ Rails.application.routes.draw do
       post   "auth/refresh", to: "auth#refresh"
       delete "auth/logout", to: "auth#logout"
       get    "auth/me",     to: "auth#me"
-      # 后台两步验证：密码通过后凭挑战票据换正式 token
-      post   "auth/otp/verify", to: "auth#otp_verify"
-      # 后台 Passkey 登录：先取挑战，再用设备签名换 token
+      # 后台两步验证 / 免密登录：先取 Passkey 挑战，再用设备签名换 token
+      # 带 otp_token 时是「密码 + Passkey」两步验证，不带则是免密登录
       post   "auth/passkey/options", to: "webauthn#authentication_options"
       post   "auth/passkey/verify",  to: "webauthn#authenticate"
       # 找回密码：申请重置邮件、用邮件里的 token 设置新密码
@@ -148,13 +147,7 @@ Rails.application.routes.draw do
         resource :avatar, only: %i[create destroy], controller: "avatars"
       end
 
-      # 个人两步验证（TOTP）：开启、确认、关闭、重置恢复码
-      post   "profile/otp/setup",          to: "otp#setup"
-      post   "profile/otp/confirm",        to: "otp#confirm"
-      delete "profile/otp",                to: "otp#destroy"
-      post   "profile/otp/recovery_codes", to: "otp#recovery_codes"
-
-      # 个人 Passkey：注册挑战、绑定、列表、解绑
+      # 个人 Passkey：注册挑战、绑定、列表、解绑；绑定即开启两步验证
       get    "profile/passkeys",         to: "webauthn#index"
       post   "profile/passkeys",         to: "webauthn#create"
       post   "profile/passkeys/options", to: "webauthn#registration_options"
@@ -179,8 +172,8 @@ Rails.application.routes.draw do
           patch :unban
           patch :mute
           patch :unmute
-          # 管理员重置某用户的两步验证（设备丢失兜底）
-          patch "otp/reset", action: :reset_otp
+          # 管理员重置某用户的两步验证（设备丢失兜底）：解绑其全部 Passkey
+          patch "passkeys/reset", action: :reset_passkeys
         end
       end
 

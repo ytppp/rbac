@@ -53,15 +53,21 @@ export function deletePasskey(id: number) {
   return request.delete<never, { message: string }>(`/profile/passkeys/${id}`)
 }
 
-/** 登录挑战：只返回该账号已绑定设备的凭证 ID */
+/** 免密登录挑战：只返回该账号已绑定设备的凭证 ID */
 export function fetchAuthenticationOptions(email: string) {
   return request.post<never, AuthenticationOptionsResult>('/auth/passkey/options', { email })
 }
 
-/** 验签通过后直接签发 token */
+/** 两步验证挑战：密码登录后凭一次性票据换取设备挑战 */
+export function fetchTwoFactorOptions(otpToken: string) {
+  return request.post<never, AuthenticationOptionsResult>('/auth/passkey/options', { otp_token: otpToken })
+}
+
+/** 验签通过后签发 token；带 otp_token 表示「密码 + Passkey」两步验证 */
 export function verifyPasskey(data: {
   credential: AuthenticationResponseJSON
   challenge_token: string
+  otp_token?: string
 }) {
   return request.post<never, LoginResult>('/auth/passkey/verify', data)
 }

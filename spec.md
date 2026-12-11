@@ -237,26 +237,22 @@ end
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/auth/passkey/options` | Passkey 登录挑战 |
-| POST | `/auth/passkey/verify` | Passkey 登录校验，通过后直接发 token |
-| GET / POST | `/profile/passkeys` | Passkey 列表 / 注册结果提交 |
+| POST | `/auth/passkey/options` | Passkey 挑战：带 `email` 是免密登录，带 `otp_token` 是两步验证 |
+| POST | `/auth/passkey/verify` | Passkey 验签，通过后发 token（两步验证需回传 `otp_token`） |
+| GET / POST | `/profile/passkeys` | Passkey 列表 / 注册结果提交（绑定即开启两步验证） |
 | POST | `/profile/passkeys/options` | Passkey 注册挑战 |
-| DELETE | `/profile/passkeys/:id` | 解绑 Passkey |
-| POST | `/profile/otp/setup` | 生成密钥与二维码 |
-| POST | `/profile/otp/confirm` | 校验动态码并启用，返回恢复码 |
-| DELETE | `/profile/otp` | 关闭两步验证 |
-| POST | `/profile/otp/recovery_codes` | 重新生成恢复码 |
+| DELETE | `/profile/passkeys/:id` | 解绑 Passkey（解绑全部即关闭两步验证） |
 | GET | `/profile/sessions` | 登录设备列表（标记当前设备） |
 | DELETE | `/profile/sessions/:id` | 下线指定设备 |
 | DELETE | `/profile/sessions` | 下线除当前设备外的全部设备 |
 | GET | `/profile/security_events` | 最近 20 条安全活动（倒序，仅本人） |
-| PATCH | `/users/:id/otp/reset` | 管理员重置他人两步验证（通知本人 + 审计日志 + 安全活动） |
+| PATCH | `/users/:id/passkeys/reset` | 管理员重置他人两步验证（解绑全部 Passkey + 通知本人 + 审计日志） |
 | DELETE | `/login_logs/:id/session` | 按登录日志下线对应设备（需 `system:login_log:list`） |
 
 ## 策略与开关
 
-- 高权限账号（超管或持有 `system:*` 权限）未开启两步验证时，业务接口返回 403，只放行 `me/logout`、个人资料与密码、OTP 绑定、菜单等白名单接口。
-- 已绑定 Passkey 的高权限账号视为满足强认证，不再强制绑定 TOTP（`otp_setup_required=false`）。
+- 高权限账号（超管或持有 `system:*` 权限）未绑定 Passkey 时，业务接口返回 403，只放行 `me/logout`、个人资料与密码、Passkey 绑定、菜单等白名单接口。
+- 两步验证由 Passkey 承担：绑定过设备凭证即视为已开启（`otp_setup_required=false`），不再需要 TOTP 动态码。
 - `OTP_ENABLED` 默认取 `Rails.env.production?`：开发 / 测试不强制，生产默认开启。
 - 通知类开关：`LOGIN_ALERT_ENABLED`（异常登录）、`SECURITY_NOTICE_ENABLED`（敏感操作），关闭后只停发邮件，站内记录与审计日志不受影响。
 - Passkey 依赖 `WEBAUTHN_ORIGINS`、`WEBAUTHN_RP_ID`、`WEBAUTHN_RP_NAME`。
@@ -270,8 +266,8 @@ end
 
 ## 管理端
 
-- 登录页：密码通过后进入两步验证步骤；支持「使用 Passkey 登录」。
-- 个人中心：两步验证、Passkey 管理、登录设备（含当前设备标记与下线）、最近安全活动时间线。
+- 登录页：密码通过后进入 Passkey 两步验证步骤；也支持「使用 Passkey 登录」免密登录。
+- 个人中心：两步验证（Passkey）管理、登录设备（含当前设备标记与下线）、最近安全活动时间线。
 - 社区端：`/security` 账号安全页，展示登录设备（可单台下线 / 下线其他设备）与最近安全活动，顶栏用户菜单提供入口。
 - 登录日志：展示会话短标识；会话仍有效时可一键「下线设备」，操作写入审计日志（`revoke_session`）。
 
@@ -279,5 +275,5 @@ end
 
 1. `docker compose exec api bundle exec rspec`（328 examples, 0 failures）。
 2. `docker compose exec admin npm run lint` + `npm run build`。
-3. 开发环境实测：登录不再要求动态码；生产（或 `OTP_ENABLED=true`）高权限账号强制绑定。
+3. 开发环境实测：登录不再要求 Passkey 第二步；生产（或 `OTP_ENABLED=true`）高权限账号强制绑定。
 4. `cd e2e && npx playwright test`：`security.spec.ts` 覆盖账号安全页入口、当前设备与登录活动、下线其他设备后 token 立即失效、两步验证绑定 / 关闭留痕。

@@ -397,6 +397,7 @@
     "details": {
       "password_login": "With password",
       "otp_login": "With two-step verification",
+      "passkey_2fa_login": "With two-step verification",
       "passkey_login": "With Passkey",
       "register_login": "Sign-up",
       "admin_reset": "Reset by admin"

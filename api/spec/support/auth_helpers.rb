@@ -5,10 +5,14 @@ module AuthHelpers
   end
 
   def auth_headers(user)
-    # 高权限账号强制绑定两步验证：测试里直接标记为已启用，
-    # 免去每个用例都走一遍扫码绑定流程；强制策略本身由 otp_spec 手工构造 token 覆盖。
-    if user.otp_setup_required?
-      user.update_columns(otp_secret: ROTP::Base32.random, otp_enabled_at: Time.current)
+    # 高权限账号强制绑定两步验证：测试里直接造一条 Passkey 设备凭证，
+    # 免去每个用例都走一遍 WebAuthn 注册流程；强制策略本身单独覆盖。
+    if user.strong_auth_required?
+      user.webauthn_credentials.create!(
+        external_id: "test-credential-#{user.id}",
+        public_key: "test-public-key",
+        sign_count: 0
+      )
     end
 
     session = session_for(user)

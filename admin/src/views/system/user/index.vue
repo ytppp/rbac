@@ -119,7 +119,7 @@
                       </el-dropdown-item>
                       <el-dropdown-item
                         v-perm="'system:user:update'"
-                        command="reset_otp"
+                        command="reset_passkeys"
                         :disabled="!canManage(row)"
                       >
                         重置两步验证
@@ -438,7 +438,7 @@ import {
   fetchUserProfile,
   fetchUsers,
   muteUser,
-  resetUserOtp,
+  resetUserPasskeys,
   resetUserPassword,
   unbanUser,
   unmuteUser,
@@ -646,8 +646,8 @@ function handleRowCommand(row: UserInfo, command: string) {
     openReset(row)
     return
   }
-  if (command === 'reset_otp') {
-    handleResetOtp(row)
+  if (command === 'reset_passkeys') {
+    handleResetPasskeys(row)
     return
   }
   if (command === 'delete') {
@@ -784,11 +784,11 @@ function openReset(row: UserInfo) {
   resetVisible.value = true
 }
 
-/** 重置两步验证：设备丢失兜底，重置后该用户登录不再需要动态码 */
-async function handleResetOtp(row: UserInfo) {
+/** 重置两步验证：设备丢失兜底，重置后该用户已绑定的 Passkey 全部解绑 */
+async function handleResetPasskeys(row: UserInfo) {
   try {
     await ElMessageBox.confirm(
-      `确定重置「${row.name}」的两步验证吗？重置后该用户下次登录只需邮箱和密码。`,
+      `确定重置「${row.name}」的两步验证吗？该用户已绑定的全部 Passkey 会被解绑，下次登录只需邮箱和密码。`,
       '重置两步验证',
       { type: 'warning', confirmButtonText: '确定重置', cancelButtonText: '取消' }
     )
@@ -798,7 +798,7 @@ async function handleResetOtp(row: UserInfo) {
   }
 
   try {
-    await resetUserOtp(row.id)
+    await resetUserPasskeys(row.id)
     ElMessage.success('已重置该用户的两步验证')
     loadList()
   } catch {

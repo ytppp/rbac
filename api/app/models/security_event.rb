@@ -19,6 +19,7 @@ class SecurityEvent < ApplicationRecord
   DETAIL_CODES = {
     "password_login" => "密码登录",
     "otp_login" => "两步验证登录",
+    "passkey_2fa_login" => "两步验证登录",
     "passkey_login" => "Passkey 登录",
     "register_login" => "注册并登录",
     "admin_reset" => "管理员重置"

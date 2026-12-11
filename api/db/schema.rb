@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.1].define(version: 2026_12_09_000007) do
+ActiveRecord::Schema[7.1].define(version: 2026_12_11_000001) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_trgm"
   enable_extension "plpgsql"
@@ -349,10 +349,6 @@ ActiveRecord::Schema[7.1].define(version: 2026_12_09_000007) do
     t.string "mute_reason"
     t.datetime "muted_until"
     t.integer "token_version", default: 0, null: false
-    t.string "otp_secret"
-    t.datetime "otp_enabled_at"
-    t.datetime "otp_last_used_at"
-    t.text "otp_recovery_codes"
     t.index "lower((email)::text)", name: "index_users_on_lower_email", unique: true
     t.index ["banned_until"], name: "index_users_on_banned_until"
     t.index ["muted_until"], name: "index_users_on_muted_until"

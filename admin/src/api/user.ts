@@ -46,9 +46,9 @@ export function resetUserPassword(id: number, data: { password: string; password
   return request.patch<never, { message: string }>(`/users/${id}/password`, data)
 }
 
-/** 管理员重置某用户的两步验证：设备丢失 / 换手机后的登录兜底 */
-export function resetUserOtp(id: number) {
-  return request.patch<never, { message: string }>(`/users/${id}/otp/reset`)
+/** 管理员重置某用户的两步验证：解绑全部 Passkey，设备丢失 / 换手机后的登录兜底 */
+export function resetUserPasskeys(id: number) {
+  return request.patch<never, { message: string }>(`/users/${id}/passkeys/reset`)
 }
 
 /** 封禁：reason 必填；permanent=true 或 duration_days 为空表示永久封禁 */

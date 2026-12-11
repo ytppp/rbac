@@ -64,32 +64,25 @@
             </el-button>
           </el-form>
 
-          <!-- 第二步：账号开启了两步验证，输入动态码或恢复码 -->
-          <el-form
-            v-else
-            ref="otpFormRef"
-            :model="otpForm"
-            :rules="otpRules"
-            label-position="top"
-            @keyup.enter="handleVerifyOtp"
-          >
+          <!-- 第二步：账号绑定了 Passkey，用设备指纹 / 面容 / PIN 完成两步验证 -->
+          <div v-else class="two-factor">
             <el-alert type="info" :closable="false" show-icon class="otp-alert">
               <template #title>
-                该账号已开启两步验证，请输入验证器上的 6 位动态码；设备丢失时可输入恢复码。
+                该账号已开启两步验证，请用绑定的 Passkey 设备完成验证。
               </template>
             </el-alert>
 
-            <el-form-item label="动态验证码 / 恢复码" prop="code">
-              <el-input v-model="otpForm.code" placeholder="6 位动态码或恢复码" :prefix-icon="Key" clearable />
-            </el-form-item>
-
-            <el-form-item>
-              <el-button type="primary" :loading="loading" class="login-button" @click="handleVerifyOtp">
-                验 证
-              </el-button>
-              <el-button link class="otp-back" @click="backToPassword">返回重新登录</el-button>
-            </el-form-item>
-          </el-form>
+            <el-button
+              type="primary"
+              :icon="Key"
+              :loading="passkeyLoading"
+              class="login-button"
+              @click="handleTwoFactor"
+            >
+              使用 Passkey 验证
+            </el-button>
+            <el-button link class="otp-back" @click="backToPassword">返回重新登录</el-button>
+          </div>
 
           <el-alert v-if="!otpStep" type="info" :closable="false" class="demo-alert" show-icon>
             <template #title>
@@ -113,7 +106,7 @@ import { ElMessage } from 'element-plus/es/components/message/index'
 import type { FormInstance, FormRules } from 'element-plus'
 import { Key, Lock, Message } from '@element-plus/icons-vue'
 import { browserSupportsWebAuthn, startAuthentication } from '@simplewebauthn/browser'
-import { fetchAuthenticationOptions } from '@/api/passkey'
+import { fetchAuthenticationOptions, fetchTwoFactorOptions } from '@/api/passkey'
 import { usePermissionStore } from '@/stores/permission'
 import { useUserStore } from '@/stores/user'
 
@@ -125,11 +118,10 @@ const userStore = useUserStore()
 const permissionStore = usePermissionStore()
 
 const formRef = ref<FormInstance>()
-const otpFormRef = ref<FormInstance>()
 const loading = ref(false)
 // Passkey 登录单独 loading，避免和密码登录互相锁住
 const passkeyLoading = ref(false)
-// 已通过密码校验、等待两步验证时，保存一次性挑战票据
+// 已通过密码校验、等待 Passkey 两步验证时，保存一次性挑战票据
 const otpStep = ref(false)
 const otpToken = ref('')
 
@@ -138,18 +130,12 @@ const form = reactive({
   password: 'Admin@123456'
 })
 
-const otpForm = reactive({ code: '' })
-
 const rules: FormRules = {
   email: [
     { required: true, message: '请输入邮箱', trigger: 'blur' },
     { type: 'email', message: '邮箱格式不正确', trigger: 'blur' }
   ],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
-}
-
-const otpRules: FormRules = {
-  code: [{ required: true, message: '请输入动态验证码或恢复码', trigger: 'blur' }]
 }
 
 async function handleSubmit() {
@@ -161,12 +147,13 @@ async function handleSubmit() {
   loading.value = true
   try {
     const result = await userStore.login({ email: form.email, password: form.password })
-    // 账号开启两步验证：不签发 token，先拿挑战票据进入验证码环节
+    // 账号绑定了 Passkey：不签发 token，先拿挑战票据进入验签环节
     if ('otp_required' in result) {
       otpToken.value = result.otp_token
-      otpForm.code = ''
       otpStep.value = true
-      ElMessage.info('请输入两步验证码完成登录')
+      loading.value = false
+      // 主动拉起系统验签弹窗，省掉一次点击
+      await handleTwoFactor()
       return
     }
     await finishLogin()
@@ -177,20 +164,29 @@ async function handleSubmit() {
   }
 }
 
-async function handleVerifyOtp() {
-  if (!otpFormRef.value || !otpToken.value) return
+/** 两步验证：凭票据取 Passkey 挑战，设备验签通过后换正式 token */
+async function handleTwoFactor() {
+  if (!otpToken.value) return
+  if (!browserSupportsWebAuthn()) {
+    ElMessage.warning('当前浏览器或环境不支持 Passkey，请联系管理员重置两步验证')
+    return
+  }
 
-  const valid = await otpFormRef.value.validate().catch(() => false)
-  if (!valid) return
-
-  loading.value = true
+  passkeyLoading.value = true
   try {
-    await userStore.verifyOtp({ otp_token: otpToken.value, code: otpForm.code.trim() })
+    const { options, challenge_token } = await fetchTwoFactorOptions(otpToken.value)
+    const credential = await startAuthentication({ optionsJSON: options }).catch(() => null)
+    if (!credential) {
+      ElMessage.info('已取消 Passkey 验证')
+      return
+    }
+
+    await userStore.loginWithPasskey({ credential, challenge_token, otp_token: otpToken.value })
     await finishLogin()
   } catch {
-    // 验证码错误时停留在当前步骤，便于重试
+    // 接口错误已在 axios 拦截器中统一提示
   } finally {
-    loading.value = false
+    passkeyLoading.value = false
   }
 }
 
@@ -198,7 +194,6 @@ async function handleVerifyOtp() {
 function backToPassword() {
   otpStep.value = false
   otpToken.value = ''
-  otpForm.code = ''
 }
 
 /** Passkey 免密登录：邮箱定位账号 -> 系统弹窗验签 -> 换 token */
@@ -234,9 +229,9 @@ async function handlePasskeyLogin() {
 
 async function finishLogin() {
   permissionStore.reset()
-  // 高权限账号必须先完成强认证（两步验证或 Passkey），否则后端会拦截其他业务接口
+  // 高权限账号必须先完成强认证（绑定 Passkey），否则后端会拦截其他业务接口
   if (userStore.otpSetupRequired) {
-    ElMessage.warning('你的账号权限较高，请先开启两步验证或绑定 Passkey')
+    ElMessage.warning('你的账号权限较高，请先绑定 Passkey 完成两步验证')
     await router.replace({ path: '/profile', query: { otp: 'setup' } })
     return
   }
@@ -470,6 +465,12 @@ async function finishLogin() {
 }
 
 /* 两步验证步骤 */
+.two-factor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
 .otp-alert {
   margin-bottom: 16px;
   border-radius: 12px !important;

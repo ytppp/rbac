@@ -2,12 +2,11 @@
 module Api
   module V1
     class AuthController < BaseController
-      skip_before_action :authenticate_user!, only: %i[login register refresh otp_verify]
+      skip_before_action :authenticate_user!, only: %i[login register refresh]
       # 登录 / 注册加限流，避免被撞库或刷注册
       before_action :throttle_login!, only: :login
       before_action :throttle_register!, only: :register
       before_action :throttle_refresh!, only: :refresh
-      before_action :throttle_otp_verify!, only: :otp_verify
 
       # POST /api/v1/auth/login
       def login
@@ -36,11 +35,12 @@ module Api
           return render_error(:forbidden, user.ban_message)
         end
 
-        # 后台（admin）启用两步验证的账号：密码正确也不直接发 token，
-        # 先返回一次性挑战票据，等验证码校验通过再签发。社区端不受影响。
-        if otp_challenge_required?(user)
+        # 后台（admin）开启两步验证的账号：密码正确也不直接发 token，
+        # 先返回一次性挑战票据，等 Passkey 验签通过再签发。社区端不受影响。
+        if two_factor_challenge_required?(user)
           return render json: {
             otp_required: true,
+            method: "passkey",
             otp_token: JsonWebToken.encode_otp(user.id, token_version: user.token_version)
           }
         end
@@ -51,47 +51,6 @@ module Api
         LoginLog.record_success(**request_meta, user: user, sid: session.sid)
         user.update_column(:last_login_at, Time.current)
         SecurityEvent.record!(user: user, action: "login", detail_code: "password_login", ip: request.remote_ip)
-
-        render json: session_payload(user, session)
-      end
-
-      # POST /api/v1/auth/otp/verify
-      # 用登录时拿到的挑战票据 + 动态码（或恢复码）换取正式 token
-      def otp_verify
-        payload = JsonWebToken.decode(params[:otp_token].to_s, type: JsonWebToken::OTP_TYPE)
-        user = User.find_by(id: payload[:user_id])
-
-        return render_error(:unauthorized, "验证已失效，请重新登录") if user.nil?
-
-        user.lift_expired_ban!
-        return render_error(:forbidden, user.ban_message) if user.disabled?
-        # 票据签发后改密 / 封禁会让 ver 变化；关闭两步验证或环境开关关闭后也不能继续走这条通道
-        return render_error(:unauthorized, "登录状态已失效，请重新登录") unless token_version_match?(user, payload)
-        return render_error(:unauthorized, "验证已失效，请重新登录") unless user.otp_login_required?
-
-        code = params[:code].to_s.strip
-        unless user.verify_otp_code(code) || user.verify_recovery_code!(code)
-          LoginLog.record_failure(
-            email: user.email,
-            ip: request.remote_ip,
-            user_agent: request.user_agent,
-            user: user,
-            reason: "两步验证码错误"
-          )
-          return render_error(:unprocessable_content, "验证码错误或已失效")
-        end
-
-        session = start_session(user)
-
-        LoginLog.record_success(
-          email: user.email,
-          ip: request.remote_ip,
-          user_agent: request.user_agent,
-          user: user,
-          sid: session.sid
-        )
-        user.update_column(:last_login_at, Time.current)
-        SecurityEvent.record!(user: user, action: "login", detail_code: "otp_login", ip: request.remote_ip)
 
         render json: session_payload(user, session)
       end
@@ -177,7 +136,7 @@ module Api
           user: UserSerializer.render(current_user),
           roles: current_user.role_codes,
           permissions: current_user.permission_codes,
-          otp_setup_required: current_user.otp_setup_required?
+          otp_setup_required: current_user.strong_auth_required?
         }
       end
 
@@ -195,16 +154,10 @@ module Api
         throttle!(key: "auth/refresh", limit: 20, period: 1.minute)
       end
 
-      def throttle_otp_verify!
-        # 同一张挑战票据最多试 10 次，避免拿到票据后暴力枚举 6 位动态码
-        digest = Digest::SHA256.hexdigest(params[:otp_token].to_s)
-        throttle!(key: "auth/otp_verify:#{digest[0, 16]}", limit: 10, period: 5.minutes)
-      end
-
-      # 只有后台登录、账号已启用两步验证且总开关打开时才拦截；
+      # 只有后台登录、账号已绑定 Passkey 且总开关打开时才拦截；
       # 社区端（app）与开发环境保持原样
-      def otp_challenge_required?(user)
-        params[:client].to_s == "admin" && user.otp_login_required?
+      def two_factor_challenge_required?(user)
+        params[:client].to_s == "admin" && user.two_factor_login_required?
       end
     end
   end

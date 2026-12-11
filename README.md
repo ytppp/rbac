@@ -2,13 +2,15 @@
 
 行迹是一个记录旅行的内容社区：用地图串起行程，用照片收藏沿途风景。仓库同时包含完整的管理后台与 RBAC 权限体系。
 
-一个仓库包含三个并列模块：
+一个仓库包含四个并列模块、一套端到端测试：
 
-| 模块       | 说明        | 技术栈                                   |
-| -------- | --------- | ------------------------------------- |
-| `api/`   | 后端接口服务    | Ruby on Rails 7.1（API 模式）+ PostgreSQL |
-| `admin/` | 管理后台      | Vue 3 + Element Plus + Vite           |
-| `app/`   | 面向用户的内容社区 | Nuxt 4                                |
+| 模块        | 说明         | 技术栈                                              |
+| --------- | ---------- | ------------------------------------------------ |
+| `api/`    | 后端接口服务     | Ruby on Rails 7.1（API 模式）+ PostgreSQL + Redis + Sidekiq |
+| `admin/`  | 管理后台       | Vue 3 + Element Plus + Vite                       |
+| `app/`    | 面向用户的内容社区  | Nuxt 4                                           |
+| `mobile/` | 社区端移动 App  | Flutter（Android + iOS 一套代码）                     |
+| `e2e/`    | 关键链路端到端测试  | Playwright                                       |
 
 权限模型是标准的 **用户 → 角色 → 权限** 三级 RBAC，权限同时覆盖 **菜单级**（前端动态路由与侧边栏）和 **按钮级 / 接口级**（后端接口校验）。
 
@@ -16,12 +18,14 @@
 
 ## 一、技术栈
 
-| 模块    | 技术                                                                                  |
-| ----- | ----------------------------------------------------------------------------------- |
-| api   | Ruby 3.3 / Rails 7.1（`--api`）/ PostgreSQL 14+ / JWT（`jwt` gem）/ `bcrypt` / Kaminari |
-| admin | Vue 3.5 / Vite 5 / TypeScript / Pinia / Vue Router 4 / Element Plus 2.8 / Axios     |
-| app   | Nuxt 4 / Vue 3 / TypeScript                                                         |
-| 运行    | Docker Compose（`postgres:16-alpine` + `ruby:3.3.5-slim` + `node:20-alpine`）         |
+| 模块     | 技术                                                                                                  |
+| ------ | --------------------------------------------------------------------------------------------------- |
+| api    | Ruby 3.3 / Rails 7.1（`--api`）/ PostgreSQL 14+ / Redis / Sidekiq / JWT（`jwt` gem）/ `bcrypt` / WebAuthn（Passkey）/ Kaminari |
+| admin  | Vue 3.5 / Vite 5 / TypeScript / Pinia / Vue Router 4 / Element Plus 2.8 / Axios / `@simplewebauthn/browser` |
+| app    | Nuxt 4 / Vue 3 / TypeScript / Pinia / `@nuxtjs/i18n` / UnoCSS                                           |
+| mobile | Flutter 3.4+ / Dart 3.4+                                                                             |
+| e2e    | Playwright（TypeScript）                                                                               |
+| 运行     | Docker Compose（`postgres:16-alpine` + `redis:7-alpine` + `ruby:3.3.5-slim` + `node:20-alpine`）          |
 
 ***
 
@@ -31,7 +35,7 @@
 .
 ├── api/                         # Rails API 服务
 │   ├── app/
-│   │   ├── controllers/api/v1/  # 接口层（含面向 app 的公开接口 notes）
+│   │   ├── controllers/api/v1/  # 接口层（含面向 app / mobile 的公开接口）
 │   │   ├── models/              # 领域模型
 │   │   ├── serializers/         # 响应序列化（纯 Ruby，无额外依赖）
 │   │   ├── services/            # JsonWebToken 等
@@ -56,22 +60,34 @@
 │
 ├── app/                         # 内容社区（Nuxt 4）
 │   ├── app.vue                  # 根组件：顶栏 + 页面出口
-│   ├── pages/index.vue          # 首页：频道栏 + 瀑布流
-│   ├── components/
-│   │   ├── AppHeader.vue        # 品牌、搜索框、发布入口
-│   │   └── NoteCard.vue         # 瀑布流卡片
-│   ├── composables/
-│   │   ├── useNotes.ts          # 内容列表的数据获取（useAsyncData）
-│   │   ├── useApi.ts            # 接口基地址（SSR 与浏览器分流）
-│   │   └── useFeed.ts           # 搜索词 / 频道筛选状态 + 输入防抖
-│   ├── utils/format.ts          # 点赞数格式化
+│   ├── pages/                   # 首页 / 详情 / 搜索 / 频道 / 标签 / 作者 / 通知 / 登录注册 / 个人中心 / 安全 / 条款
+│   ├── components/              # app-header、note-card、note-comments、note-map 等
+│   ├── composables/             # useNotes / useAuth / useFeed / useNotifications 等数据与状态
+│   ├── layouts/                 # 页面布局
+│   ├── utils/                   # 格式化、Markdown、高德地图封装
+│   ├── i18n/                    # 中英文案（locales/zh-CN.json、en-US.json）
 │   ├── assets/css/main.css      # 全局样式（含瀑布流布局）
 │   ├── nuxt.config.ts           # runtimeConfig 中配置 api 地址
 │   └── Dockerfile               # node:20-alpine 镜像
 │
+├── mobile/                      # 社区端移动 App（Flutter）
+│   ├── lib/
+│   │   ├── core/                # 接口地址、主题等基础设施
+│   │   ├── data/                # 接口封装（认证 / 内容 / 个人中心）
+│   │   ├── models/              # 数据模型
+│   │   ├── state/               # 全局状态
+│   │   ├── widgets/             # 复用组件
+│   │   └── pages/               # 页面（首页 / 详情 / 搜索 / 个人中心 ...）
+│   ├── test/                    # Widget 测试
+│   └── pubspec.yaml
+│
+├── e2e/                         # Playwright 端到端测试（tests/*.spec.ts）
+├── deploy/                      # 生产部署：nginx 配置与备份脚本
 ├── docker-compose.yml           # db / redis / sidekiq / api / admin / app 六服务编排
+├── docker-compose.prod.yml      # 生产编排（含 nginx 入口与镜像构建）
 ├── .env.example                 # 开发环境变量模板（复制为根目录 .env，后端与编排共用）
 ├── .env.production.example      # 生产环境变量模板
+├── spec.md / roadmap.md / tasks.md  # 接口约定、规划与任务清单
 └── README.md
 ```
 
@@ -79,14 +95,15 @@
 
 ## 三、数据模型
 
-| 表                  | 说明                                                                                                                        |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `users`            | 账号：email（唯一）、name、password\_digest、status（0 禁用 / 1 启用）、last\_login\_at                                                    |
-| `roles`            | 角色：name、code（唯一，如`user_manager`）、status、`built_in`（内置角色不可删）                                                               |
-| `permissions`      | 权限节点：name、code（唯一，如`system:user:create`）、`type`（0 菜单 / 1 按钮）、parent\_id（自关联树）、path / component / icon（菜单路由信息）、sort、status |
-| `user_roles`       | 用户-角色关联（联合唯一）                                                                                                             |
-| `role_permissions` | 角色-权限关联（联合唯一）                                                                                                             |
-| `notes`            | 社区内容：title、cover\_url、cover\_ratio（封面宽高比，图片加载前占位用）、author\_name、avatar\_color、likes\_count、channel、sort                   |
+| 领域      | 表                                                                   | 说明                                                                 |
+| ------- | ------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| 账号与权限   | `users` / `roles` / `permissions` / `user_roles` / `role_permissions` | 三级 RBAC；用户带状态、封禁 / 禁言、`token_version`；权限含菜单 / 按钮类型与路由信息             |
+| 登录与会话   | `user_sessions` / `login_logs` / `security_events` / `webauthn_credentials` | 登录设备（`sid` + refresh 轮换）、登录日志与风控标记、安全活动流水、Passkey 凭证（两步验证） |
+| 内容      | `notes` / `note_reviews` / `note_tags`                                | 内容含正文、多段行程、封面比例与审核状态（草稿 / 待审 / 已发布 / 驳回 / 下架 / 排期）、推荐 / 置顶 / 加精；审核流水留痕 |
+| 互动      | `comments` / `comment_likes` / `note_likes` / `note_favorites`        | 评论（支持回复）、评论点赞、内容点赞与收藏                                              |
+| 通知与举报   | `notifications` / `reports` / `announcements`                         | 站内通知（点赞 / 评论 / 审核结果 / 公告）、举报工单、公告与站内信                              |
+| 运营      | `channels` / `tags` / `sensitive_words` / `media_assets`              | 频道与标签、敏感词库、图片素材库                                                  |
+| 审计      | `admin_audit_logs`                                                   | 后台写操作审计：谁 / 何时 / 对什么对象 / 变更前后快照                                    |
 
 ### 权限码约定
 
@@ -263,7 +280,20 @@ npm run dev
 
 生产构建：`npm run build`，产物在 `app/.output`。
 
-### 4. 默认账号
+### 4. 社区端移动 App mobile
+
+前置：Flutter 3.4+（`flutter doctor` 通过）。
+
+```bash
+cd mobile
+flutter pub get
+# Android 模拟器访问宿主机用 10.0.2.2；iOS 模拟器用 localhost；真机换成电脑的局域网 IP
+flutter run --dart-define=API_BASE=http://10.0.2.2:3000/api/v1
+```
+
+`API_BASE` 不传时默认取 `http://localhost:3000/api/v1`。静态检查与测试：`flutter analyze`、`flutter test`。
+
+### 5. 默认账号
 
 | 账号                    | 密码               | 角色    | 权限范围               |
 | --------------------- | ---------------- | ----- | ------------------ |
@@ -276,7 +306,7 @@ npm run dev
 
 ## 六、接口一览
 
-所有接口前缀 `/api/v1`。**除内容接口外**，均需携带请求头 `Authorization: Bearer <token>`。
+所有接口前缀 `/api/v1`。表中标注「公开」的接口无需登录，其余均需携带请求头 `Authorization: Bearer <token>`。
 
 ### 内容（app 模块，公开）
 
@@ -313,13 +343,16 @@ npm run dev
 
 | 方法     | 路径             | 说明                     | 所需权限 |
 | ------ | -------------- | ---------------------- | ---- |
+| POST   | `/auth/register` | 社区端注册，创建账号并直接签发 token | 公开 |
 | POST   | `/auth/login`  | 登录，返回 token + 用户 + 权限码 | 公开   |
-| DELETE | `/auth/logout` | 登出（前端清除 token）         | 登录即可 |
+| POST   | `/auth/refresh` | 用 refresh token 轮换新 token | 公开（凭 refresh） |
+| POST   | `/auth/password/forgot` | 发送找回密码邮件 | 公开 |
+| POST   | `/auth/password/reset` | 凭邮件 token 设置新密码 | 公开 |
+| DELETE | `/auth/logout` | 登出（吊销当前设备会话）         | 登录即可 |
 | GET    | `/auth/me`     | 当前用户信息 + 权限码           | 登录即可 |
 | GET    | `/menus`       | 当前用户可见的菜单树             | 登录即可 |
-| POST   | `/auth/otp/verify` | 密码通过后校验动态码 / 恢复码，签发 token | 公开（凭 `otp_token`） |
-| POST   | `/auth/passkey/options` | 按邮箱下发 Passkey 登录挑战 | 公开 |
-| POST   | `/auth/passkey/verify` | 校验 Passkey 断言并签发 token | 公开 |
+| POST   | `/auth/passkey/options` | 下发 Passkey 挑战：带 `email` 是免密登录，带 `otp_token` 是两步验证 | 公开 |
+| POST   | `/auth/passkey/verify` | 校验 Passkey 断言并签发 token（两步验证需一并回传 `otp_token`） | 公开 |
 
 ### 用户
 
@@ -331,7 +364,7 @@ npm run dev
 | PATCH  | `/users/:id`          | 编辑（含角色分配`role_ids`）                     | `system:user:update` |
 | PATCH  | `/users/:id/status`   | 启用 / 禁用                                 | `system:user:update` |
 | PATCH  | `/users/:id/password` | 管理员重置密码                                 | `system:user:update` |
-| PATCH  | `/users/:id/otp/reset` | 重置该账号的两步验证（设备丢失兜底）               | `system:user:update` |
+| PATCH  | `/users/:id/passkeys/reset` | 重置该账号的两步验证（解绑全部 Passkey，设备丢失兜底） | `system:user:update` |
 | DELETE | `/users/:id`          | 删除                                      | `system:user:delete` |
 
 ### 角色
@@ -362,18 +395,65 @@ npm run dev
 | GET   | `/profile`          | 当前用户资料 + 角色 + 权限码 |
 | PATCH | `/profile`          | 修改昵称 / 邮箱         |
 | PATCH | `/profile/password` | 修改密码（需校验当前密码）     |
+| POST / DELETE | `/profile/avatar` | 上传 / 删除头像 |
 | GET   | `/profile/sessions` | 在线登录设备列表，标记当前设备   |
 | DELETE | `/profile/sessions/:id` | 下线指定设备（对应 token 立即失效） |
 | DELETE | `/profile/sessions` | 下线除当前设备外的全部设备     |
 | GET   | `/profile/security_events` | 最近安全活动时间线（登录 / 改密 / 强认证变更），支持 `page` / `per_page` |
-| POST  | `/profile/otp/setup` | 生成待确认的两步验证密钥（密钥 / otpauth 链接 / 二维码） |
-| POST  | `/profile/otp/confirm` | 输入 6 位动态码确认启用，返回一次性恢复码 |
-| DELETE | `/profile/otp` | 关闭两步验证（需密码 + 动态码 / 恢复码） |
-| POST  | `/profile/otp/recovery_codes` | 重新生成恢复码，旧码全部作废 |
-| GET   | `/profile/passkeys` | 已绑定的 Passkey 设备列表（含上限） |
+| GET   | `/profile/passkeys` | 已绑定的 Passkey 设备列表（含上限）；绑定即开启两步验证 |
 | POST  | `/profile/passkeys/options` | 生成 Passkey 注册挑战 |
 | POST  | `/profile/passkeys` | 校验注册断言并落库 |
 | DELETE | `/profile/passkeys/:id` | 解绑 Passkey 设备 |
+
+### 登录日志
+
+| 方法    | 路径                            | 说明                            | 所需权限                  |
+| ----- | ----------------------------- | ----------------------------- | --------------------- |
+| GET   | `/login_logs`                 | 登录日志（含异常标记），支持分页与搜索            | `system:login_log:list` |
+| PATCH | `/login_logs/:id/handle`      | 标记该条异常已处理                     | `system:login_log:list` |
+| PATCH | `/login_logs/handle_all`      | 一键标记全部异常已处理                   | `system:login_log:list` |
+| DELETE | `/login_logs/:id/session`    | 下线该次登录对应的设备                   | `system:login_log:list` |
+
+### 社区互动（app / mobile）
+
+| 方法    | 路径                        | 说明                              | 所需权限 |
+| ----- | ------------------------- | ------------------------------- | ---- |
+| GET   | `/notes/:id`              | 内容详情（正文、多段行程、图片、作者）            | 公开   |
+| POST / DELETE | `/notes/:id/like` / `/notes/:id/unlike` | 点赞 / 取消点赞            | 登录   |
+| POST / DELETE | `/notes/:id/favorite` / `/notes/:id/unfavorite` | 收藏 / 取消收藏        | 登录   |
+| GET / POST | `/notes/:note_id/comments` | 评论列表 / 发表评论（支持回复）              | 公开 / 登录 |
+| DELETE | `/comments/:id`           | 删除自己的评论                         | 登录   |
+| POST / DELETE | `/comments/:id/like` / `/unlike` | 评论点赞 / 取消点赞              | 登录   |
+| GET   | `/me/notes` / `/me/favorites` / `/me/likes` | 我发布的 / 我收藏的 / 我点赞的   | 登录   |
+| GET   | `/me/notes/:id/reviews`   | 作者侧查看自己内容的审核历史（审核人脱敏）            | 登录   |
+| GET   | `/authors/:id`            | 作者主页                            | 公开   |
+| GET   | `/tags` / `/channels`     | 标签列表 / 启用中的频道列表                  | 公开   |
+| POST  | `/notes/:id/reports` / `/comments/:id/reports` | 举报内容 / 举报评论        | 登录   |
+| GET   | `/notifications`          | 站内通知列表                          | 登录   |
+| PATCH | `/notifications/:id/read` / `/notifications/read_all` | 单条 / 全部标记已读       | 登录   |
+
+### 管理后台（内容与运营）
+
+统一前缀 `/admin`，按权限码校验：
+
+| 方法    | 路径                                  | 说明                             | 所需权限 |
+| ----- | ----------------------------------- | ------------------------------ | ---- |
+| GET   | `/admin/dashboard/stats`            | 首页数据看板                         | 登录   |
+| GET / POST / PATCH / DELETE | `/admin/notes` | 内容列表 / 新增 / 编辑 / 删除（作者默认只见自己的） | `content:note:*` |
+| POST  | `/admin/notes/batch`                | 批量下架 / 删除 / 改频道                 | `content:note:*` |
+| POST  | `/admin/notes/:id/submit` / `withdraw` | 提交审核 / 撤回                    | `content:note:*` |
+| GET   | `/admin/notes/:id/reviews`          | 审核历史（审核侧看全量，作者侧脱敏）              | `content:note:*` |
+| PATCH | `/admin/notes/:id/flags`            | 推荐 / 置顶 / 加精                    | `content:note:*` |
+| GET   | `/admin/reviews` / `/admin/reviews/stats` | 审核队列与统计                  | `content:review:*` |
+| POST  | `/admin/reviews/:id/approve` / `reject` / `batch` | 通过 / 驳回 / 批量处理      | `content:review:*` |
+| GET / POST / PATCH / DELETE | `/admin/tags` | 标签维护                    | `content:tag:*` |
+| GET / POST / PATCH | `/admin/channels`（含 `/status`） | 频道改名 / 排序 / 配图标 / 下线  | `content:channel:*` |
+| GET / POST | `/admin/announcements`（含 `/users`） | 公告与站内信                      | `content:announcement:*` |
+| GET / POST / PATCH / DELETE | `/admin/sensitive_words` | 敏感词库                    | `content:sensitive_word:*` |
+| GET / PATCH | `/admin/reports`                  | 举报列表 / 处理                     | `content:report:*` |
+| GET   | `/admin/audit_logs`                 | 操作审计日志（只读）                     | `system:audit:list` |
+| GET   | `/admin/exports/users` / `notes` / `reports` | 运营数据 CSV 导出              | `system:export:*` |
+| GET / POST / DELETE | `/admin/note_images`（含 `presign` / `confirm` / `batch`） | 图片直传与素材库 | `content:note:*` |
 
 ### 响应约定
 
@@ -402,7 +482,22 @@ npm run dev
 
 ## 八、内容社区 app
 
-`app/` 是一个独立的 Nuxt 4 应用，入口 `/` 直接就是内容首页，与管理后台互不影响。
+`app/` 是一个独立的 Nuxt 4 应用，入口 `/` 直接就是内容首页，与管理后台互不影响。内置中英双语（`@nuxtjs/i18n`），顶栏可切换语言与深浅色主题。
+
+主要页面：
+
+| 路径                 | 说明                                            |
+| ------------------ | --------------------------------------------- |
+| `/`                | 首页：频道栏 + 瀑布流                                  |
+| `/explore/:id`     | 内容详情：正文、多段行程与地图、图集、评论、点赞 / 收藏 / 举报              |
+| `/search`          | 搜索结果                                          |
+| `/channel/:name` / `/tag/:name` | 频道页 / 标签页                          |
+| `/author/:id`      | 作者主页（发布的内容与统计）                              |
+| `/notifications`   | 站内通知                                          |
+| `/login` / `/register` / `/forgot-password` / `/reset-password` | 登录、注册与找回密码 |
+| `/profile`         | 个人中心：资料、我发布的 / 收藏 / 点赞                          |
+| `/security`        | 账号安全：登录设备（可单台下线 / 全部下线）与最近安全活动                |
+| `/terms` / `/privacy` | 服务条款与隐私政策                                   |
 
 ### 首页形态
 
@@ -436,7 +531,7 @@ docker compose exec api ruby bin/rails db:seed
 - 输入搜索词 → 防抖 300ms 后才发请求，避免每敲一个字打一次接口
 - 请求中瀑布流会轻微变淡；无结果展示空状态；接口不可用时提示「内容加载失败」
 
-> 点赞目前只有前端状态（数量 +1、红心点亮），还没有对应的写接口，刷新后会还原。
+> 点赞 / 收藏 / 评论都已有写接口，未登录时会引导到登录页；数量与状态以服务端返回为准，刷新不会还原。
 
 ***
 
@@ -474,77 +569,72 @@ Docker 环境下执行（注意 `RAILS_ENV` 要用 `docker compose exec -e` 传�
 docker compose exec -e RAILS_ENV=test api bundle exec rspec
 ```
 
-已包含：登录成功 / 密码错误 / 账号禁用、无 token 访问、权限码校验通过 / 403、超级管理员旁路、超管账号保护与越权提权拦截，以及内容接口的公开访问、字段契约、频道过滤、关键词搜索与排序等用例。
+已包含：登录成功 / 密码错误 / 账号禁用、无 token 访问、权限码校验通过 / 403、超级管理员旁路、超管账号保护与越权提权拦截、Passkey 两步验证、会话轮换与下线，以及内容接口的公开访问、字段契约、频道过滤、关键词搜索与排序等用例。当前基线：`336 examples, 0 failures`，`rubocop` 0 offense。
 
-## 十一、两步验证与 Passkey
+其余模块的检查命令：
 
-管理后台账号的两种强认证方式，都在「个人中心 → 账号安全」自助管理；社区端（app）不提供配置入口，只在「账号安全」页展示这些操作留下的安全活动记录。两者都只影响**登录那一步**，登录成功后签发的仍是同一套 access / refresh token，退出登录、下线其他设备、`token_version` 递增等会话机制对它们完全一致。
+```bash
+# 管理后台
+cd admin
+npm run lint && npm run type-check && npm run build
 
-### 1. 两步验证（TOTP）
+# 内容社区
+cd app
+npm run lint && npm run typecheck
 
-作用：密码之外再校验验证器 App 上的 6 位动态码（Google Authenticator、1Password、微软验证器等都能扫码）。密码被撞库、被偷看、被钓鱼走，攻击者仍然缺这一环，登不进后台。
+# 移动端
+cd mobile
+flutter analyze && flutter test
 
-**启用**：个人中心 → 两步验证 →「启用」→ 扫码或手输密钥 → 输入 6 位动态码确认 → 页面展示 **10 个恢复码**（只出现这一次，请离线保存）。启用成功会写一条 `otp_enable` 安全活动并发邮件通知。
+# 端到端（需先启动 api / admin / app，默认读 API_BASE_URL / APP_BASE_URL）
+cd e2e
+npm test
+```
 
-**登录**：登录请求带 `client=admin` 且本人已启用时，后端不直接发 token，而是返回 `{ otp_required: true, otp_token }`（默认 5 分钟，`OTP_TOKEN_MINUTES` 可调）；登录页切到第二步，输入动态码或恢复码调用 `/auth/otp/verify` 才签发 token，安全活动记为「两步验证登录」。
+## 十一、两步验证（Passkey）
 
-细节：
+管理后台账号的强认证方式，在「个人中心 → 账号安全」自助管理；社区端（app）不提供配置入口，只在「账号安全」页展示这些操作留下的安全活动记录。它只影响**登录那一步**，登录成功后签发的仍是同一套 access / refresh token，退出登录、下线其他设备、`token_version` 递增等会话机制完全一致。
 
-- 挑战只对后台登录生效（`client=admin`），社区端登录不受影响。
-- 同一个动态码只能用一次：校验时以 `otp_last_used_at` 为下界，防止 30 秒窗口内被重放；同时允许前后 30 秒时钟漂移。
-- 恢复码用 bcrypt 存摘要、用一次即作废；「重新生成」会让旧恢复码全部失效。
-- 关闭两步验证、重生成恢复码都要「密码 + 动态码 / 恢复码」双校验，并写安全活动 + 发邮件，账号被盗时能立刻察觉。
-- 挑战与验签都有限流兜住暴力尝试：动态码校验按票据 10 次 / 5 分钟，个人中心的启用 / 关闭 / 恢复码接口按 IP 10 次 / 1 分钟。
-- 设备丢失：管理员在「用户管理」点「重置两步验证」（`PATCH /users/:id/otp/reset`），该账号之后只校验密码。
+两步验证直接由 Passkey（WebAuthn）承担：绑定过设备凭证的账号即视为「已开启」，私钥保存在设备里，验签时由系统指纹 / 人脸 / PIN 解锁，不再需要验证器 App 和 6 位动态码。
 
-### 2. Passkey（WebAuthn）
+**开启 = 绑定 Passkey**：个人中心 →「两步验证（Passkey）」→「绑定新设备」→ 浏览器弹出系统验证 → 给设备起名 → 落库。单账号最多绑 5 个。绑定 / 解绑都会发邮件并记录 `passkey_add` / `passkey_remove`。
 
-作用：用设备自带的生物识别（指纹 / 人脸 / 系统 PIN）代替密码，私钥不出设备；凭证与域名绑定，因此天然抗钓鱼——即使被引导到假站点，浏览器也不会把凭证交出去。
+**登录（两步验证）**：登录请求带 `client=admin` 且账号已绑定 Passkey 时，后端不直接发 token，而是返回 `{ otp_required: true, method: "passkey", otp_token }`（默认 5 分钟，`OTP_TOKEN_MINUTES` 可调）；登录页随即拉起系统验签弹窗，验签通过后把 `credential` + `challenge_token` + `otp_token` 提交给 `/auth/passkey/verify` 才签发 token，安全活动记为「两步验证登录」。
 
-**启用**：个人中心 →「Passkey 免密登录」→「绑定」→ 浏览器弹出系统验证 → 给设备起名 → 落库。单账号最多绑 5 个。绑定 / 解绑都会发邮件并记录 `passkey_add` / `passkey_remove`。
+**免密登录**：登录页也可直接点「使用 Passkey 登录」→ 填邮箱 → 验签 → 换 token（不带 `otp_token`），安全活动记为「Passkey 登录」。
 
-**登录**：登录页点「使用 Passkey 登录」→ 填邮箱 → 后端按该账号已绑凭证下发挑战 → 系统弹窗验签 → `/auth/passkey/verify` 换 token，安全活动记为「Passkey 登录」。
+**关闭 = 解绑全部设备**：解绑最后一个 Passkey 后不再要求第二步，密码登录始终保留，不会把账号锁死。
 
 细节：
 
 - 挑战放在签名票据里（`WebauthnChallenge`），服务端不存状态，5 分钟有效；注册与登录用途分开，票据不能混用。
 - `sign_count` 必须单调递增，用于识别被克隆的认证器；一致性校验失败会记一条登录失败日志。
-- 密码登录始终保留，解绑最后一个 Passkey 也不会把账号锁死。
-- 已经绑定 Passkey 的账号视同具备强认证，不再被强制要求开 TOTP。
+- 挑战与验签都有限流兜住暴力尝试（按 IP 10 次 / 1 分钟）；登录票据里带 `ver`，改密 / 封禁后尚未完成的验证流程立即作废。
+- 解绑 Passkey 后挑战通道随之关闭，手里还没用完的票据也不能再换 token。
+- 设备丢失：管理员在「用户管理」点「重置两步验证」（`PATCH /users/:id/passkeys/reset`），会解绑该账号全部 Passkey 并通知本人，之后只校验密码。
+- 与 TOTP 相比：不用装 App、不用抄码，凭证与域名绑定，天然抗钓鱼；代价是设备或浏览器必须支持 WebAuthn。
 
-### 3. 两者的取舍
-
-| 维度 | 两步验证（TOTP） | Passkey |
-| --- | --- | --- |
-| 登录方式 | 密码 + 动态码 | 免密（邮箱 + 设备验签） |
-| 抗钓鱼 | 弱，实时钓鱼可转发动态码 | 强，凭证与域名绑定 |
-| 依赖 | 任意验证器 App | 支持 WebAuthn 的浏览器 + 设备 |
-| 丢失兜底 | 恢复码 / 管理员重置 | 其他已绑定设备 / 密码登录 |
-
-建议：高权限账号优先 Passkey；团队里设备条件不一致时用 TOTP 兜底。生产环境两者至少有其一，否则高权限账号会被拦截（见下）。
-
-### 4. 环境变量与强制策略
+### 环境变量与强制策略
 
 ```ini
-OTP_ENABLED=true                    # 默认等于 Rails.env.production?，开发 / 测试不启用
-OTP_ISSUER=行迹                     # 验证器里显示的发证方名称
-OTP_TOKEN_MINUTES=5                 # 动态码挑战票据有效期
+OTP_ENABLED=true                    # 两步验证总开关，默认等于 Rails.env.production?，开发 / 测试不启用
+OTP_TOKEN_MINUTES=5                 # 登录挑战票据有效期
 WEBAUTHN_RP_NAME=行迹
 WEBAUTHN_RP_ID=admin.example.com    # 必须是允许来源域名的后缀
 WEBAUTHN_ORIGINS=https://admin.example.com   # 逗号分隔，可写多个
 ```
 
-- `OTP_ENABLED` 打开后，**高权限账号**（超管或持有 `system:*` 权限）若既未开两步验证、也未绑 Passkey，除绑定所必需的白名单接口外一律返回 403（`OTP_SETUP_ALLOWED_ACTIONS`），登录后会直接被引导到绑定页。
+- `OTP_ENABLED` 打开后，**高权限账号**（超管或持有 `system:*` 权限）未绑定 Passkey 时，除绑定所必需的白名单接口外一律返回 403（`STRONG_AUTH_ALLOWED_ACTIONS`），登录后会直接被引导到个人中心完成绑定。
 - `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_ID` 必须与后台实际访问域名一致，否则浏览器会因来源不匹配拒绝调用；开发默认只允许 `http://localhost:5173` 与 `http://127.0.0.1:5173`。
 - Passkey 要求安全上下文：生产必须 https（`localhost` 例外）。
 
-e2e（[`security.spec.ts`](e2e/tests/security.spec.ts)）覆盖了两步验证的绑定与关闭链路；Passkey 需要浏览器虚拟认证器，暂未纳入。
+e2e（[`security.spec.ts`](e2e/tests/security.spec.ts)）覆盖 Passkey 绑定入口与管理员重置兜底；完整验签链路需要浏览器虚拟认证器，由 rspec（`webauthn_spec` / `two_factor_spec`）覆盖。
 
 ## 十二、生产部署清单
 
 ### 1. 前置条件
 
-- 宿主机安装 Docker 与 Compose；三个对外域名（主站 / 后台）已解析。
+- 宿主机安装 Docker 与 Compose；两个对外域名（主站 / 后台）已解析。
 - TLS 与反向代理由宿主机 nginx 或 Caddy 终止，转发的内网地址固定为：
   - `/` → `127.0.0.1:3001`（社区端 SSR）
   - `/api`、`/uploads` → `127.0.0.1:3000`（Rails）
@@ -564,14 +654,14 @@ curl -fsS http://127.0.0.1:3000/health        # 返回 200 即通过
 必填项检查：
 
 - `SECRET_KEY_BASE`（`openssl rand -hex 64`）、`JWT_SECRET`（`openssl rand -hex 32`）、`DB_PASSWORD`、`REDIS_PASSWORD`
-  - 这两项留空、仍是 `please-change-me` 或长度不足 32 位时，`api` 容器会直接启动失败并给出提示（启动自检，不是警告）
+  - `SECRET_KEY_BASE` / `JWT_SECRET` 留空、仍是 `please-change-me` 或长度不足 32 位时，`api` 容器会直接启动失败并给出提示（启动自检，不是警告）
 - `ADMIN_EMAIL` / `ADMIN_PASSWORD`（留空则不创建超管；首次登录后立即改密）
 - `OTP_ENABLED=true`，并确认 `WEBAUTHN_ORIGINS` / `WEBAUTHN_RP_ID` 与实际后台域名一致
 - `CORS_ORIGINS`、`PUBLIC_API_ORIGIN`、`PUBLIC_UPLOAD_BASE`、`SITE_BASE`、`ADMIN_BASE`
 - `SMTP_*` 与 `MAIL_FROM`：未配置时邮件只写容器内 `tmp/mails`，不会真正发出
 - `UPLOAD_DRIVER=s3` 时补齐 `S3_*`，并在存储桶上配置 CORS（允许 `PUT`，来源为后台与主站域名）
 
-上线后先做两件事：超管登录 → 个人中心绑定两步验证 / Passkey；用「忘记密码」走一遍真实收信。
+上线后先做两件事：超管登录 → 个人中心绑定 Passkey（即开启两步验证）；用「忘记密码」走一遍真实收信。
 
 ### 3. 定时任务（宿主机 crontab）
 

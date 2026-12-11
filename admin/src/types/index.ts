@@ -117,7 +117,7 @@ export interface LoginResult {
   otp_setup_required?: boolean
 }
 
-/** 密码正确但账号开启了两步验证：需要拿 otp_token 再验一次动态码 */
+/** 密码正确但账号绑定了 Passkey：需要拿 otp_token 再走一次设备验签 */
 export interface OtpChallenge {
   otp_required: true
   otp_token: string

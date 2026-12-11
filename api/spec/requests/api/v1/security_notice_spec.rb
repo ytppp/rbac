@@ -56,37 +56,6 @@ RSpec.describe "安全操作邮件通知", type: :request do
     end.to have_enqueued_mail(UserMailer, :security_notice)
   end
 
-  def enable_otp!
-    user.update_columns(otp_secret: ROTP::Base32.random, otp_enabled_at: Time.current, otp_last_used_at: nil)
-    user.reload
-  end
-
-  def otp_code
-    ROTP::TOTP.new(user.reload.otp_secret).now
-  end
-
-  it "关闭两步验证后发出安全通知" do
-    enable_otp!
-
-    expect do
-      delete "/api/v1/profile/otp",
-             params: { password: "Password@123", code: otp_code },
-             headers: auth_headers(user),
-             as: :json
-    end.to have_enqueued_mail(UserMailer, :security_notice)
-  end
-
-  it "重新生成恢复码后发出安全通知" do
-    enable_otp!
-
-    expect do
-      post "/api/v1/profile/otp/recovery_codes",
-           params: { password: "Password@123", code: otp_code },
-           headers: auth_headers(user),
-           as: :json
-    end.to have_enqueued_mail(UserMailer, :security_notice)
-  end
-
   it "SECURITY_NOTICE_ENABLED=false 时不发信" do
     allow(ENV).to receive(:fetch).and_call_original
     allow(ENV).to receive(:fetch).with("SECURITY_NOTICE_ENABLED", "true").and_return("false")

@@ -14,7 +14,7 @@ module Api
         "mute" => "system:user:update",
         "unmute" => "system:user:update",
         "reset_password" => "system:user:update",
-        "reset_otp" => "system:user:update",
+        "reset_passkeys" => "system:user:update",
         "destroy" => "system:user:delete"
       }.freeze
 
@@ -22,7 +22,7 @@ module Api
       before_action :set_user, only: MEMBER_PERMISSIONS.keys
       # 超级管理员账号受保护，非超管不得改动其任何信息
       before_action :ensure_target_manageable!,
-                    only: %i[update destroy status reset_password reset_otp ban unban mute unmute]
+                    only: %i[update destroy status reset_password reset_passkeys ban unban mute unmute]
 
       def index
         authorize!("system:user:list")
@@ -298,27 +298,27 @@ module Api
         render json: { message: "密码已重置" }
       end
 
-      # PATCH /api/v1/users/:id/otp/reset
-      # 管理员重置他人的两步验证：解决设备丢失 / 换手机后登录不进来的兜底
-      def reset_otp
+      # PATCH /api/v1/users/:id/passkeys/reset
+      # 管理员重置他人的两步验证：解绑全部 Passkey，解决设备丢失 / 换手机后登录不进来的兜底
+      def reset_passkeys
         raise ForbiddenError, "请到个人中心管理自己的两步验证" if @user.id == current_user.id
 
-        before = { "otp_enabled" => @user.otp_enabled? }
-        @user.disable_otp!
+        before = { "passkeys" => @user.webauthn_credentials.pluck(:nickname) }
+        @user.webauthn_credentials.destroy_all
         write_audit_log(
-          action: "reset_otp",
+          action: "reset_passkeys",
           target_type: "User",
           target_id: @user.id,
           target_label: @user.email,
           before: before,
-          after: { "otp_enabled" => false }
+          after: { "passkeys" => [] }
         )
 
         # 重置等同于关闭两步验证：通知本人并写入安全活动，避免管理员操作无迹可查
         UserMailer.notify_security(
           @user,
           "两步验证已被管理员重置",
-          "管理员重置了你账号的两步验证，之后登录后台只需密码。如非本人申请，请立即重新开启并修改密码。"
+          "管理员重置了你账号的两步验证，已解绑全部 Passkey，之后登录后台只需密码。如非本人申请，请立即重新绑定并修改密码。"
         )
         SecurityEvent.record!(
           user: @user, action: "otp_disable", detail_code: "admin_reset", ip: request.remote_ip

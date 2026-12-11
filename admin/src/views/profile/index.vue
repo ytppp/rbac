@@ -69,51 +69,26 @@
     <el-card shadow="never" class="section-card">
       <template #header>
         <div class="card-header">
-          <span>两步验证</span>
-          <el-tag :type="otpEnabled ? 'success' : 'info'" size="small">
-            {{ otpEnabled ? '已启用' : '未启用' }}
+          <span>两步验证（Passkey）</span>
+          <el-tag :type="passkeys.length ? 'success' : 'info'" size="small">
+            {{ passkeys.length ? `已启用 · ${passkeys.length} 个设备` : '未启用' }}
           </el-tag>
         </div>
       </template>
 
       <el-alert
-        v-if="otpSetupRequired && !otpEnabled"
+        v-if="otpSetupRequired && !passkeys.length"
         type="warning"
         :closable="false"
         show-icon
         class="otp-alert"
-        title="你的账号权限较高，必须开启两步验证或绑定 Passkey 后才能继续使用后台功能。"
+        title="你的账号权限较高，必须绑定 Passkey 完成两步验证后才能继续使用后台功能。"
       />
-      <p class="otp-hint">
-        开启后登录后台需额外输入验证器上的 6 位动态码。设备丢失时可用恢复码登录，
-        也可让超级管理员在用户管理中重置。
-      </p>
-      <div class="otp-actions">
-        <el-button v-if="!otpEnabled" type="primary" :loading="otpSetup.loading" @click="openOtpSetup">
-          启用两步验证
-        </el-button>
-        <template v-else>
-          <el-button :loading="recovery.loading" @click="openRecoveryCodes">重新生成恢复码</el-button>
-          <el-button type="danger" plain :loading="otpDisable.loading" @click="openOtpDisable">
-            关闭两步验证
-          </el-button>
-        </template>
-      </div>
-    </el-card>
-
-    <el-card shadow="never" class="section-card">
-      <template #header>
-        <div class="card-header">
-          <span>Passkey 免密登录</span>
-          <el-tag :type="passkeys.length ? 'success' : 'info'" size="small">
-            {{ passkeys.length ? `已绑定 ${passkeys.length} 个` : '未绑定' }}
-          </el-tag>
-        </div>
-      </template>
 
       <p class="otp-hint">
-        绑定后可在登录页用系统指纹 / 面容 / PIN 免密登录，无需输入密码与动态码；
-        密码登录始终保留，解绑全部设备也不会锁死账号。
+        两步验证由 Passkey 承担：绑定后登录需要「密码 + 设备指纹 / 面容 / PIN」，
+        也可以在登录页直接用 Passkey 免密登录，不用再装验证器 App 抄动态码。
+        解绑全部设备即关闭两步验证，密码登录始终保留。
       </p>
 
       <el-table v-if="passkeys.length" :data="passkeys" border size="small">
@@ -244,84 +219,6 @@
         </el-descriptions-item>
       </el-descriptions>
     </el-card>
-
-    <!-- 启用两步验证：扫码 -> 输入动态码 -> 展示恢复码 -->
-    <el-dialog v-model="otpSetup.visible" title="启用两步验证" width="480px" :close-on-click-modal="false">
-      <template v-if="otpSetup.step === 'scan'">
-        <p class="otp-tip">用验证器 App（Google Authenticator、1Password 等）扫描二维码：</p>
-        <div class="otp-qr">
-          <img :src="otpQrDataUri" alt="两步验证二维码" />
-        </div>
-        <p class="otp-tip">无法扫码时，手动输入密钥：</p>
-        <el-input :model-value="otpSetup.secret" readonly>
-          <template #append>
-            <el-button @click="copyText(otpSetup.secret)">复制</el-button>
-          </template>
-        </el-input>
-        <p class="otp-tip">输入验证器上显示的 6 位动态码完成启用：</p>
-        <el-input v-model="otpSetup.code" maxlength="6" placeholder="6 位动态码" class="otp-code-input" />
-      </template>
-
-      <template v-else>
-        <el-alert type="warning" :closable="false" show-icon class="otp-alert">
-          <template #title>恢复码只显示这一次，请立即保存到安全的地方。</template>
-        </el-alert>
-        <div class="recovery-codes">
-          <span v-for="code in otpSetup.recoveryCodes" :key="code" class="recovery-code">{{ code }}</span>
-        </div>
-        <el-button link type="primary" @click="copyText(otpSetup.recoveryCodes.join('\n'))">
-          复制全部恢复码
-        </el-button>
-      </template>
-
-      <template #footer>
-        <template v-if="otpSetup.step === 'scan'">
-          <el-button @click="otpSetup.visible = false">取消</el-button>
-          <el-button type="primary" :loading="otpSetup.loading" @click="handleConfirmOtp">确认启用</el-button>
-        </template>
-        <el-button v-else type="primary" @click="closeOtpSetup">我已保存</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 关闭两步验证 -->
-    <el-dialog v-model="otpDisable.visible" title="关闭两步验证" width="420px" :close-on-click-modal="false">
-      <p class="otp-tip">为确认是本人操作，请输入当前密码与动态码（或恢复码）。</p>
-      <el-input v-model="otpDisable.password" type="password" show-password placeholder="当前密码" class="otp-field" />
-      <el-input v-model="otpDisable.code" placeholder="6 位动态码或恢复码" class="otp-field" />
-      <template #footer>
-        <el-button @click="otpDisable.visible = false">取消</el-button>
-        <el-button type="danger" :loading="otpDisable.loading" @click="handleDisableOtp">确认关闭</el-button>
-      </template>
-    </el-dialog>
-
-    <!-- 重新生成恢复码 -->
-    <el-dialog v-model="recovery.visible" title="重新生成恢复码" width="480px" :close-on-click-modal="false">
-      <template v-if="recovery.step === 'verify'">
-        <p class="otp-tip">旧恢复码会全部作废，请输入当前密码与动态码（或恢复码）。</p>
-        <el-input v-model="recovery.password" type="password" show-password placeholder="当前密码" class="otp-field" />
-        <el-input v-model="recovery.code" placeholder="6 位动态码或恢复码" class="otp-field" />
-      </template>
-
-      <template v-else>
-        <el-alert type="warning" :closable="false" show-icon class="otp-alert">
-          <template #title>新恢复码只显示这一次，请立即保存到安全的地方。</template>
-        </el-alert>
-        <div class="recovery-codes">
-          <span v-for="code in recovery.codes" :key="code" class="recovery-code">{{ code }}</span>
-        </div>
-        <el-button link type="primary" @click="copyText(recovery.codes.join('\n'))">复制全部恢复码</el-button>
-      </template>
-
-      <template #footer>
-        <template v-if="recovery.step === 'verify'">
-          <el-button @click="recovery.visible = false">取消</el-button>
-          <el-button type="primary" :loading="recovery.loading" @click="handleRegenerateRecoveryCodes">
-            确认生成
-          </el-button>
-        </template>
-        <el-button v-else type="primary" @click="recovery.visible = false">我已保存</el-button>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
@@ -332,11 +229,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import type { FormInstance, FormRules } from 'element-plus'
 import { browserSupportsWebAuthn, startRegistration } from '@simplewebauthn/browser'
 import {
-  confirmOtp,
-  disableOtp,
-  regenerateRecoveryCodes,
   removeAvatar,
-  setupOtp,
   updatePassword,
   updateProfile,
   uploadAvatar
@@ -481,144 +374,8 @@ async function handleUpdatePassword() {
 
 // ---------- 两步验证 ----------
 
-const otpEnabled = computed(() => Boolean(userStore.userInfo?.otp_enabled))
+// 高权限账号未绑定 Passkey 时由后端下发该标记，页面顶部给出提示
 const otpSetupRequired = computed(() => userStore.otpSetupRequired)
-
-const otpSetup = reactive({
-  visible: false,
-  loading: false,
-  step: 'scan' as 'scan' | 'codes',
-  secret: '',
-  qrSvg: '',
-  code: '',
-  recoveryCodes: [] as string[]
-})
-
-const otpDisable = reactive({ visible: false, loading: false, password: '', code: '' })
-
-// 后端返回的是 SVG 文本，转成 data URI 交给 img 渲染，避免直接 v-html 注入
-const otpQrDataUri = computed(() =>
-  otpSetup.qrSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(otpSetup.qrSvg)}` : ''
-)
-
-const recovery = reactive({
-  visible: false,
-  loading: false,
-  step: 'verify' as 'verify' | 'codes',
-  password: '',
-  code: '',
-  codes: [] as string[]
-})
-
-async function openOtpSetup() {
-  otpSetup.loading = true
-  try {
-    const result = await setupOtp()
-    otpSetup.secret = result.secret
-    otpSetup.qrSvg = result.qr_svg
-    otpSetup.code = ''
-    otpSetup.recoveryCodes = []
-    otpSetup.step = 'scan'
-    otpSetup.visible = true
-  } catch {
-    // 错误提示已统一处理
-  } finally {
-    otpSetup.loading = false
-  }
-}
-
-async function handleConfirmOtp() {
-  const code = otpSetup.code.trim()
-  if (!/^\d{6}$/.test(code)) {
-    ElMessage.warning('请输入验证器上的 6 位动态码')
-    return
-  }
-
-  otpSetup.loading = true
-  try {
-    const result = await confirmOtp(code)
-    otpSetup.recoveryCodes = result.recovery_codes
-    otpSetup.step = 'codes'
-    await userStore.fetchProfile()
-    ElMessage.success('两步验证已启用')
-  } catch {
-    // 错误提示已统一处理
-  } finally {
-    otpSetup.loading = false
-  }
-}
-
-function closeOtpSetup() {
-  otpSetup.visible = false
-  otpSetup.secret = ''
-  otpSetup.qrSvg = ''
-  otpSetup.code = ''
-  otpSetup.recoveryCodes = []
-  otpSetup.step = 'scan'
-}
-
-function openOtpDisable() {
-  otpDisable.password = ''
-  otpDisable.code = ''
-  otpDisable.visible = true
-}
-
-async function handleDisableOtp() {
-  if (!otpDisable.password) {
-    ElMessage.warning('请输入当前密码')
-    return
-  }
-  if (!otpDisable.code.trim()) {
-    ElMessage.warning('请输入动态码或恢复码')
-    return
-  }
-
-  otpDisable.loading = true
-  try {
-    await disableOtp({ password: otpDisable.password, code: otpDisable.code.trim() })
-    otpDisable.visible = false
-    await userStore.fetchProfile()
-    ElMessage.success('两步验证已关闭')
-  } catch {
-    // 错误提示已统一处理
-  } finally {
-    otpDisable.loading = false
-  }
-}
-
-function openRecoveryCodes() {
-  recovery.password = ''
-  recovery.code = ''
-  recovery.codes = []
-  recovery.step = 'verify'
-  recovery.visible = true
-}
-
-async function handleRegenerateRecoveryCodes() {
-  if (!recovery.password) {
-    ElMessage.warning('请输入当前密码')
-    return
-  }
-  if (!recovery.code.trim()) {
-    ElMessage.warning('请输入动态码或恢复码')
-    return
-  }
-
-  recovery.loading = true
-  try {
-    const result = await regenerateRecoveryCodes({
-      password: recovery.password,
-      code: recovery.code.trim()
-    })
-    recovery.codes = result.recovery_codes
-    recovery.step = 'codes'
-    ElMessage.success('恢复码已重新生成')
-  } catch {
-    // 错误提示已统一处理
-  } finally {
-    recovery.loading = false
-  }
-}
 
 // ---------- Passkey ----------
 
@@ -789,17 +546,6 @@ async function loadSecurityEvents() {
   }
 }
 
-async function copyText(text: string) {
-  if (!text) return
-
-  try {
-    await navigator.clipboard.writeText(text)
-    ElMessage.success('已复制')
-  } catch {
-    ElMessage.warning('复制失败，请手动选择复制')
-  }
-}
-
 onMounted(async () => {
   if (!userStore.userInfo) {
     await userStore.fetchProfile()
@@ -808,13 +554,13 @@ onMounted(async () => {
   profileForm.email = userStore.userInfo?.email || ''
   profileForm.name = userStore.userInfo?.name || ''
 
-  // 强制策略：高权限账号未绑定两步验证时，直接弹出绑定流程
-  if (userStore.otpSetupRequired && !otpEnabled.value) {
+  // 强制策略：高权限账号未绑定 Passkey 时，提示先完成两步验证
+  if (otpSetupRequired.value && !passkeys.value.length) {
     if (route.query.otp) {
-      // 清掉提示参数，避免再次进入本页时重复弹窗
+      // 清掉提示参数，避免再次进入本页时重复提示
       router.replace({ query: {} })
     }
-    await openOtpSetup()
+    ElMessage.warning('请先绑定 Passkey 完成两步验证')
   }
 })
 </script>
@@ -893,55 +639,8 @@ onMounted(async () => {
   font-size: 12px;
 }
 
-.otp-tip {
-  margin: 8px 0;
-  color: #606266;
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.otp-qr {
-  display: flex;
-  justify-content: center;
-  padding: 12px;
-  background: #fff;
-  border: 1px solid #ebeef5;
-  border-radius: 8px;
-}
-
-.otp-qr :deep(svg),
-.otp-qr img {
-  width: 200px;
-  height: 200px;
-}
-
-.otp-code-input {
-  margin-top: 4px;
-}
-
 .otp-alert {
   margin-bottom: 12px;
-}
-
-.otp-field {
-  margin-bottom: 12px;
-}
-
-.recovery-codes {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
-  margin: 12px 0;
-}
-
-.recovery-code {
-  padding: 6px 10px;
-  font-family: 'SFMono-Regular', Consolas, monospace;
-  font-size: 14px;
-  letter-spacing: 1px;
-  text-align: center;
-  background: #f5f7fa;
-  border-radius: 6px;
 }
 
 /* 移动端：头像行与表单项改为纵向排列 */

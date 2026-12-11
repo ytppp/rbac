@@ -170,4 +170,78 @@ RSpec.describe "Api::V1::Webauthn", type: :request do
       expect(response).to have_http_status(:unprocessable_content)
     end
   end
+
+  describe "密码 + Passkey 两步验证" do
+    let!(:record) { create(:webauthn_credential, user: user, external_id: "existing-credential", sign_count: 1) }
+
+    before { allow(User).to receive(:two_factor_globally_enabled?).and_return(true) }
+
+    # 先走密码登录，拿到一次性挑战票据
+    def password_ticket
+      post "/api/v1/auth/login", params: { email: user.email, password: "Password@123", client: "admin" }
+      json_body["otp_token"]
+    end
+
+    it "密码正确时只返回挑战票据，不签发 token" do
+      post "/api/v1/auth/login", params: { email: user.email, password: "Password@123", client: "admin" }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["otp_required"]).to be true
+      expect(json_body["method"]).to eq("passkey")
+      expect(json_body["otp_token"]).to be_present
+      expect(json_body["access_token"]).to be_nil
+    end
+
+    it "社区端登录不触发两步验证" do
+      post "/api/v1/auth/login", params: { email: user.email, password: "Password@123" }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["access_token"]).to be_present
+    end
+
+    it "凭票据取挑战，设备验签后换取正式 token" do
+      stub_authentication_credential(id: "existing-credential", sign_count: 2)
+      ticket = password_ticket
+
+      post "/api/v1/auth/passkey/options", params: { otp_token: ticket }
+      expect(response).to have_http_status(:ok)
+      challenge_token = json_body["challenge_token"]
+
+      post "/api/v1/auth/passkey/verify",
+           params: {
+             credential: { id: "existing-credential" },
+             challenge_token: challenge_token,
+             otp_token: ticket
+           }
+
+      expect(response).to have_http_status(:ok)
+      expect(json_body["access_token"]).to be_present
+      expect(json_body["user"]["id"]).to eq(user.id)
+      expect(user.security_events.recent.first.detail_code).to eq("passkey_2fa_login")
+    end
+
+    it "票据无效时不下发挑战" do
+      post "/api/v1/auth/passkey/options", params: { otp_token: "tampered" }
+
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+
+    it "验签时票据与账号不匹配则拒绝" do
+      stub_authentication_credential(id: "existing-credential", sign_count: 2)
+      other = create(:user, email: "other_2fa@example.com")
+      other_ticket = JsonWebToken.encode_otp(other.id, token_version: other.token_version)
+
+      post "/api/v1/auth/passkey/options", params: { email: user.email }
+      challenge_token = json_body["challenge_token"]
+
+      post "/api/v1/auth/passkey/verify",
+           params: {
+             credential: { id: "existing-credential" },
+             challenge_token: challenge_token,
+             otp_token: other_ticket
+           }
+
+      expect(response).to have_http_status(:unprocessable_content)
+    end
+  end
 end

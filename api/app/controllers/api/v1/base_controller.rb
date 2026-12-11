@@ -6,11 +6,10 @@ module Api
 
       # 未完成强认证的高权限账号，只放行「完成绑定」所必需的接口；
       # 登录设备与安全活动也必须放行，否则账号被盗时无法先止损再绑定
-      OTP_SETUP_ALLOWED_ACTIONS = {
+      STRONG_AUTH_ALLOWED_ACTIONS = {
         "api/v1/auth" => %w[me logout],
         "api/v1/profiles" => %w[show update password security_events],
-        "api/v1/otp" => %w[setup confirm destroy recovery_codes],
-        # 绑定 Passkey 同样能通过强制策略，相关接口必须放行
+        # 绑定 Passkey 就是开启两步验证，相关接口必须放行
         "api/v1/webauthn" => %w[index registration_options create destroy],
         "api/v1/sessions" => %w[index destroy destroy_others],
         "api/v1/menus" => %w[index]
@@ -54,16 +53,16 @@ module Api
 
         @current_session.touch_seen!
 
-        # 高权限账号必须先完成强认证（两步验证或 Passkey），否则只能停在绑定流程里
-        enforce_otp_setup!
+        # 高权限账号必须先完成强认证（绑定 Passkey），否则只能停在绑定流程里
+        enforce_strong_auth!
       end
 
       # 强制策略：后端兜底，避免只靠前端跳转被绕过
-      def enforce_otp_setup!
-        return unless @current_user.otp_setup_required?
-        return if OTP_SETUP_ALLOWED_ACTIONS.fetch(controller_path, []).include?(action_name)
+      def enforce_strong_auth!
+        return unless @current_user.strong_auth_required?
+        return if STRONG_AUTH_ALLOWED_ACTIONS.fetch(controller_path, []).include?(action_name)
 
-        raise ForbiddenError, "你的账号权限较高，请先在个人中心开启两步验证或绑定 Passkey"
+        raise ForbiddenError, "你的账号权限较高，请先在个人中心绑定 Passkey"
       end
 
       def bearer_token
@@ -135,7 +134,7 @@ module Api
           roles: user.role_codes,
           permissions: user.permission_codes,
           # 高权限账号未完成强认证时为 true，前端据此强制进入绑定流程
-          otp_setup_required: user.otp_setup_required?
+          otp_setup_required: user.strong_auth_required?
         }
       end
 
